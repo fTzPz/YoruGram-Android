@@ -1050,7 +1050,7 @@ index 0000000..a29822e
 +    <string name="arigram_intro">An independent client powered by the Telegram API.</string>
 +</resources>
 diff --git a/TMessagesProj_AppStandalone/build.gradle b/TMessagesProj_AppStandalone/build.gradle
-index 1551269..a0b7b4e 100644
+index 1551269..65e89db 100644
 --- a/TMessagesProj_AppStandalone/build.gradle
 +++ b/TMessagesProj_AppStandalone/build.gradle
 @@ -50,17 +50,17 @@ android {
@@ -1079,7 +1079,20 @@ index 1551269..a0b7b4e 100644
          }
      }
  
-@@ -163,4 +163,9 @@ android {
+@@ -107,7 +107,11 @@ android {
+     productFlavors {
+         afat {
+             ndk {
+-                abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
++                if (providers.environmentVariable("ARIGRAM_ANDROID_ARM64_ONLY").orNull == "1") {
++                    abiFilters "arm64-v8a"
++                } else {
++                    abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
++                }
+             }
+             ext {
+                 abiVersionCode = 9
+@@ -163,4 +167,9 @@ android {
      }
  }
  

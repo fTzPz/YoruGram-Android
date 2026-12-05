@@ -19,7 +19,7 @@ cd upstream
 bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug
 ```
 
-Для распространяемой сборки используйте `:TMessagesProj_AppStandalone:assembleAfatStandalone`. Передайте `ARIGRAM_ANDROID_KEYSTORE`, `ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD`, `ARIGRAM_ANDROID_RELEASE_KEY_ALIAS` и `ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD`. Храните резервную копию ключа подписи отдельно. Новый ID создаёт отдельную установку. Сетевой вход и обновления подписок требуют проверки на устройстве.
+Для распространяемой сборки используйте `:TMessagesProj_AppStandalone:assembleAfatStandalone`. Передайте `ARIGRAM_ANDROID_KEYSTORE`, `ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD`, `ARIGRAM_ANDROID_RELEASE_KEY_ALIAS` и `ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD`. Храните резервную копию ключа подписи отдельно. Для выпуска APK только для ARM64 укажите `ARIGRAM_ANDROID_ARM64_ONLY=1`. При сборке для установки через системный установщик используйте задачу `assembleAfatStandalone` без параметров внедрения Android Studio. Новый ID создаёт отдельную установку. Сетевой вход и обновления подписок требуют проверки на устройстве.
 
 GitHub Actions проверяет патч на pull request. Для ручной тестовой сборки задайте секреты `ARIGRAM_TELEGRAM_API_ID` и `ARIGRAM_TELEGRAM_API_HASH` в окружении репозитория `native-build`. Если нужны уведомления FCM, добавьте `ARIGRAM_GOOGLE_SERVICES_JSON`. Запускайте сборку только с доверенной ветки.
 
