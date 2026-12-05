@@ -695,6 +695,28 @@ index ca82181..c1326b0 100644
      // the second main tab: News, or Contacts as before them
  
      public static boolean SUPPORTS_FPNV = true;
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
+index d63cdf5..1151c84 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
+@@ -14,6 +14,7 @@ import androidx.collection.LongSparseArray;
+ import com.google.android.gms.common.ConnectionResult;
+ import com.google.android.gms.common.GoogleApiAvailability;
+ import com.google.firebase.FirebaseApp;
++import com.google.firebase.FirebaseOptions;
+ import com.google.firebase.messaging.FirebaseMessaging;
+ 
+ import org.json.JSONArray;
+@@ -1842,7 +1843,8 @@ public class PushListenerController {
+             if (hasServices == null) {
+                 try {
+                     int resultCode = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ApplicationLoader.applicationContext);
+-                    hasServices = resultCode == ConnectionResult.SUCCESS;
++                    hasServices = resultCode == ConnectionResult.SUCCESS
++                            && FirebaseOptions.fromResource(ApplicationLoader.applicationContext) != null;
+                 } catch (Exception e) {
+                     FileLog.e(e);
+                     hasServices = false;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java
 new file mode 100644
 index 0000000..a4a5e66
@@ -1028,7 +1050,7 @@ index 0000000..a29822e
 +    <string name="arigram_intro">An independent client powered by the Telegram API.</string>
 +</resources>
 diff --git a/TMessagesProj_AppStandalone/build.gradle b/TMessagesProj_AppStandalone/build.gradle
-index 1551269..31b1c50 100644
+index 1551269..a0b7b4e 100644
 --- a/TMessagesProj_AppStandalone/build.gradle
 +++ b/TMessagesProj_AppStandalone/build.gradle
 @@ -50,17 +50,17 @@ android {
@@ -1057,6 +1079,17 @@ index 1551269..31b1c50 100644
          }
      }
  
+@@ -163,4 +163,9 @@ android {
+     }
+ }
+ 
+-apply plugin: 'com.google.gms.google-services'
++if (providers.environmentVariable("ARIGRAM_ENABLE_FIREBASE").orNull == "1") {
++    if (!file("google-services.json").isFile()) {
++        throw new GradleException("Firebase was requested. Add the AriGram google-services.json.")
++    }
++    apply plugin: 'com.google.gms.google-services'
++}
 diff --git a/gradle.properties b/gradle.properties
 index 17bb1dc..38ffd48 100644
 --- a/gradle.properties

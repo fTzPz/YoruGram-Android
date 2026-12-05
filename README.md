@@ -10,7 +10,7 @@
 bash checkout-upstream.sh upstream --submodules
 ```
 
-Зарегистрируйте отдельное приложение на [my.telegram.org](https://my.telegram.org/apps). Передайте `ARIGRAM_TELEGRAM_API_ID` и `ARIGRAM_TELEGRAM_API_HASH` через переменные окружения. Создайте Android-приложение с ID `app.arigram.messenger.web` в собственном Firebase-проекте. Поместите `google-services.json` в `upstream/TMessagesProj_AppStandalone/` и храните этот файл вне Git.
+Зарегистрируйте отдельное приложение на [my.telegram.org](https://my.telegram.org/apps). Передайте `ARIGRAM_TELEGRAM_API_ID` и `ARIGRAM_TELEGRAM_API_HASH` через переменные окружения. Сборка прямого APK по умолчанию работает без конфигурации Firebase. Если нужен FCM, зарегистрируйте `app.arigram.messenger.web` в собственном Firebase-проекте, поместите его `google-services.json` в `upstream/TMessagesProj_AppStandalone/` и задайте `ARIGRAM_ENABLE_FIREBASE=1`. При сборке без Firebase фоновые уведомления FCM недоступны.
 
 Для тестовой подписи нужен локальный стандартный debug keystore Android. Его можно указать через `ARIGRAM_ANDROID_TEST_KEYSTORE`. Команда debug-сборки создаёт APK для четырёх ABI, включая ARM64.
 
@@ -21,7 +21,7 @@ bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug
 
 Для распространяемой сборки используйте `:TMessagesProj_AppStandalone:assembleAfatStandalone`. Передайте `ARIGRAM_ANDROID_KEYSTORE`, `ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD`, `ARIGRAM_ANDROID_RELEASE_KEY_ALIAS` и `ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD`. Храните резервную копию ключа подписи отдельно. Новый ID создаёт отдельную установку. Сетевой вход и обновления подписок требуют проверки на устройстве.
 
-GitHub Actions проверяет патч на pull request. Для ручной тестовой сборки задайте секреты `ARIGRAM_TELEGRAM_API_ID`, `ARIGRAM_TELEGRAM_API_HASH` и `ARIGRAM_GOOGLE_SERVICES_JSON` в окружении репозитория `native-build`. Запускайте сборку только с доверенной ветки.
+GitHub Actions проверяет патч на pull request. Для ручной тестовой сборки задайте секреты `ARIGRAM_TELEGRAM_API_ID` и `ARIGRAM_TELEGRAM_API_HASH` в окружении репозитория `native-build`. Если нужны уведомления FCM, добавьте `ARIGRAM_GOOGLE_SERVICES_JSON`. Запускайте сборку только с доверенной ветки.
 
 ## Интерфейс
 
