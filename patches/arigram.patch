@@ -1,0 +1,1072 @@
+diff --git a/TMessagesProj/build.gradle b/TMessagesProj/build.gradle
+index 4450811..53a40ed 100644
+--- a/TMessagesProj/build.gradle
++++ b/TMessagesProj/build.gradle
+@@ -114,6 +114,14 @@ dependencies {
+     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+ }
+ 
++def arigramApiId = System.getenv("ARIGRAM_TELEGRAM_API_ID")
++def arigramApiHash = System.getenv("ARIGRAM_TELEGRAM_API_HASH")
++if (!(arigramApiId ==~ /[1-9][0-9]{0,9}/) ||
++        arigramApiId.toLong() > Integer.MAX_VALUE ||
++        !(arigramApiHash ==~ /[a-fA-F0-9]{32}/)) {
++    throw new GradleException("Set AriGram Telegram API credentials in the build environment.")
++}
++
+ android {
+     compileSdkVersion 36
+     buildToolsVersion '36.0.0'
+@@ -145,6 +153,8 @@ android {
+     }
+ 
+     defaultConfig {
++        buildConfigField "int", "ARIGRAM_API_ID", arigramApiId
++        buildConfigField "String", "ARIGRAM_API_HASH", "\"" + arigramApiHash + "\""
+         minSdkVersion 23
+         targetSdkVersion 36
+ 
+diff --git a/TMessagesProj/config/release/AndroidManifest_standalone.xml b/TMessagesProj/config/release/AndroidManifest_standalone.xml
+index 53e0fa7..d43c1d1 100644
+--- a/TMessagesProj/config/release/AndroidManifest_standalone.xml
++++ b/TMessagesProj/config/release/AndroidManifest_standalone.xml
+@@ -34,22 +34,22 @@
+     <uses-permission android:name="android.permission.SEND_SMS" />
+ 
+     <application
+-        android:icon="@mipmap/ic_launcher_sa"
+-        android:roundIcon="@mipmap/ic_launcher_sa"
+-        android:label="@string/AppName"
++        android:icon="@mipmap/arigram_launcher"
++        android:roundIcon="@mipmap/arigram_launcher"
++        android:label="@string/arigram_app_name"
+         android:theme="@style/Theme.TMessages.Start"
+         android:hardwareAccelerated="true"
+         android:largeHeap="true"
+         android:supportsRtl="false"
+         android:requestLegacyExternalStorage="true"
+-        tools:replace="android:supportsRtl">
++        tools:replace="android:supportsRtl,android:icon,android:roundIcon,android:label">
+ 
+         <activity-alias
+             android:enabled="false"
+             android:name="org.telegram.messenger.VintageIcon"
+             android:targetActivity="org.telegram.ui.LaunchActivity"
+-            android:icon="@mipmap/icon_6_launcher_sa"
+-            android:roundIcon="@mipmap/icon_6_launcher_sa"
++            android:icon="@mipmap/arigram_launcher"
++            android:roundIcon="@mipmap/arigram_launcher"
+             android:exported="true"
+             tools:node="replace">
+ 
+@@ -64,8 +64,8 @@
+             android:enabled="false"
+             android:name="org.telegram.messenger.AquaIcon"
+             android:targetActivity="org.telegram.ui.LaunchActivity"
+-            android:icon="@mipmap/icon_4_launcher_sa"
+-            android:roundIcon="@mipmap/icon_4_launcher_sa"
++            android:icon="@mipmap/arigram_launcher"
++            android:roundIcon="@mipmap/arigram_launcher"
+             android:exported="true"
+             tools:node="replace">
+ 
+@@ -80,8 +80,8 @@
+             android:enabled="false"
+             android:name="org.telegram.messenger.PremiumIcon"
+             android:targetActivity="org.telegram.ui.LaunchActivity"
+-            android:icon="@mipmap/icon_3_launcher_sa"
+-            android:roundIcon="@mipmap/icon_3_launcher_sa"
++            android:icon="@mipmap/arigram_launcher"
++            android:roundIcon="@mipmap/arigram_launcher"
+             android:exported="true"
+             tools:node="replace">
+ 
+@@ -96,8 +96,8 @@
+             android:enabled="false"
+             android:name="org.telegram.messenger.TurboIcon"
+             android:targetActivity="org.telegram.ui.LaunchActivity"
+-            android:icon="@mipmap/icon_5_launcher_sa"
+-            android:roundIcon="@mipmap/icon_5_launcher_sa"
++            android:icon="@mipmap/arigram_launcher"
++            android:roundIcon="@mipmap/arigram_launcher"
+             android:exported="true"
+             tools:node="replace">
+ 
+@@ -112,8 +112,8 @@
+             android:enabled="false"
+             android:name="org.telegram.messenger.NoxIcon"
+             android:targetActivity="org.telegram.ui.LaunchActivity"
+-            android:icon="@mipmap/icon_2_launcher_sa"
+-            android:roundIcon="@mipmap/icon_2_launcher_sa"
++            android:icon="@mipmap/arigram_launcher"
++            android:roundIcon="@mipmap/arigram_launcher"
+             android:exported="true"
+             tools:node="replace">
+ 
+diff --git a/TMessagesProj/src/main/assets/arigram.attheme b/TMessagesProj/src/main/assets/arigram.attheme
+new file mode 100644
+index 0000000..af99c23
+--- /dev/null
++++ b/TMessagesProj/src/main/assets/arigram.attheme
+@@ -0,0 +1,549 @@
++actionBarDefaultTitle=-1
++actionBarDefaultIcon=-1
++profile_title=-1
++actionBarDefaultArchived=-14474458
++avatar_actionBarIconBlue=-1
++actionBarDefaultSearch=-1
++actionBarDefaultArchivedIcon=-1
++actionBarDefaultArchivedTitle=-1
++actionBarDefaultArchivedSearch=-1
++chat_unreadMessagesStartText=-620756993
++chat_inFileBackgroundSelected=-11518600
++windowBackgroundChecked=-12111957
++radioBackgroundChecked=-9811729
++dialogTextBlue=-8493841
++chat_inTextSelectionHighlight=1516654323
++chat_inSentClockSelected=-6386221
++chat_goDownButtonCounterBackground=-9416210
++actionBarActionModeDefault=-14211289
++actionBarActionModeDefaultTop=-14277082
++actionBarActionModeReaction=318767103
++actionBarActionModeReactionText=-1
++actionBarActionModeReactionDot=-12962489
++statisticChartHintLine=452984831
++chats_menuPhone=-1815557944
++chat_outViews=-6320161
++chat_outViaBotNameText=-4477697
++chat_botKeyboardButtonText=-1
++profile_actionPressedBackground=-7899411
++key_chat_messagePanelVoiceLock=-1
++chat_secretChatStatusText=1862270975
++switchTrack=-10461088
++chat_messagePanelVoicePressed=-1
++chat_attachAudioBackground=-626837
++location_sendLocationBackground=-8230697
++actionBarDefaultSubmenuBackground=-14145495
++switchTrackBlueThumb=-14803424
++avatar_nameInMessageViolet=-2913046
++emptyListPlaceholder=-8553091
++chat_inAudioSelectedProgress=-1
++chats_nameMessage=-1315861
++chat_messagePanelShadow=2030043136
++chat_inMediaIcon=-1
++chat_messagePanelCancelInlineBot=1694498815
++dialogSearchBackground=-13816531
++chat_outAudioSeekbarFill=-1
++actionBarWhiteSelector=285212671
++chat_botKeyboardButtonBackgroundPressed=-11974325
++player_time=-8553091
++chat_outFileProgressSelected=-1
++chat_outTimeSelectedText=-6253322
++chat_inFileProgressSelected=-1
++chat_inAudioPerfomerText=-8749955
++statisticChartBackZoomColor=-10270994
++player_button=-1
++key_sheet_other=1140850687
++chat_inContactNameText=-7177732
++chats_menuPhoneCats=-8224126
++chat_outPreviewLine=-4941057
++dialogScrollGlow=-657931
++chat_messagePanelHint=1694498815
++windowBackgroundGray=-15725289
++chat_inViaBotNameText=-7177732
++chat_outVoiceSeekbar=-8559646
++player_actionBarTitle=-1
++dialogGrayLine=-12040120
++chats_nameMessage_threeLines=-1315861
++chat_adminText=-8552575
++chat_inFileProgress=-1
++dialogIcon=-7566196
++chat_emojiPanelEmptyText=-8553090
++chat_emojiPanelBackspace=-9539985
++chat_replyPanelClose=1694498815
++chat_inContactPhoneSelectedText=-6386221
++dialogSearchText=-1
++actionBarTabUnactiveText=-7434609
++chat_outAudioTitleText=-1
++statisticChartActivePickerChart=-664577671
++chat_emojiPanelBackground=-14803425
++chats_unreadCounter=-10274317
++groupcreate_hintText=-8553091
++chat_inReplyMediaMessageSelectedText=-6386221
++dialogCheckboxSquareUnchecked=-10855846
++chat_inMediaIconSelected=-1
++chat_inBubble=-14608338
++chat_outSentCheckRead=-506738177
++chat_emojiPanelStickerPackSelector=181849599
++chat_unreadMessagesStartArrowIcon=-9605777
++windowBackgroundWhiteBlackText=-1
++avatar_backgroundActionBarBlue=-14737632
++dialogTextLink=-8493841
++chat_recordTime=2030043135
++chat_status=-7244551
++windowBackgroundWhiteBlueHeader=-7508744
++files_folderIconBackground=-8888853
++chat_messagePanelVoiceBackground=-10140468
++passport_authorizeBackgroundSelected=-9285929
++switchTrackBlueChecked=-8030209
++sharedMedia_linkPlaceholderText=-9474192
++dialogShadowLine=335544320
++profile_status=-8230404
++divider=-16777216
++chat_topPanelLine=-8692765
++chat_inReplyMessageText=-1
++dialogInputField=-8553091
++windowBackgroundWhiteInputFieldActivated=-7508241
++chat_attachGalleryBackground=-8040971
++chat_outInstantSelected=-1
++actionBarDefaultSubmenuSeparator=-14803425
++chat_outSentCheck=-506738177
++key_graySectionText=-8158332
++picker_disabledButton=-10463360
++groupcreate_spanBackground=-13816531
++dialogButton=-8493841
++contextProgressInner1=1526726655
++actionBarDefaultSubtitle=1945301746
++chat_inContactPhoneText=-8486783
++chat_inlineResultIcon=-7177732
++chat_outBubbleGradientSelectedOverlay=352321535
++chats_draft=-637778102
++dialogLineProgress=-9152538
++chat_outPreviewInstantText=-1
++chat_inMenuSelected=-1516335661
++avatar_backgroundOrange=-869276
++avatar_background2Orange=-1734333
++avatar_actionBarSelectorGreen=-11846292
++chat_outLocationIcon=-1
++chat_inLoaderSelected=-8236047
++location_liveLocationProgress=-8230697
++text_RedBold=-1152913
++chat_inBubbleShadow=838860800
++chat_outAudioProgress=-1
++stickers_menu=-10724260
++player_progress=-9481233
++chat_inReplyLine=-7177732
++chat_inQuote=-7177732
++chat_inAudioPerfomerSelectedText=-6386221
++dialogBackground=-14608338
++bot_loadingIcon=520093695
++gift_ribbon=-11386497
++gift_ribbon_soldout=-8500415
++dialogLineProgressBackground=-12303292
++chat_inReplyNameText=-7177732
++chat_outAudioPerfomerSelectedText=-6253322
++actionBarActionModeDefaultIcon=-1
++text_RedRegular=-1152913
++chats_onlineCircle=-10536967
++chat_outAudioSelectedProgress=-1
++chat_messageTextOut=-328966
++chat_inInstant=-7177732
++groupcreate_cursor=-8493841
++avatar_backgroundSaved=-9285656
++avatar_background2Saved=-11986201
++returnToCallBackground=-8430105
++checkboxSquareUnchecked=-10595207
++dialogCheckboxSquareDisabled=-12040120
++chat_fieldOverlayText=-8493841
++chat_messagePanelVoiceDuration=-1
++chat_messagePanelSend=-12049680
++chats_sentReadCheck=-10205453
++passport_authorizeBackground=-10599494
++chat_inSentClock=-11053213
++chats_menuTopShadow=789516
++avatar_nameInMessageRed=-1537928
++chat_botSwitchToInlineText=-7177732
++chats_nameMessageArchived=-8553091
++avatar_nameInMessageOrange=-1528998
++chats_pinnedIcon=-10197916
++chat_attachActiveTab=-7902465
++chat_replyPanelLine=838860800
++chat_outSentCheckSelected=-4872449
++dialogSearchHint=-8421505
++chat_inVenueInfoSelectedText=-6386221
++dialogTextBlue2=-8493841
++actionBarDefaultArchivedSelector=-12698049
++switchTrackBlueThumbChecked=-11850301
++dialogTextBlue4=-8493841
++chat_attachUnactiveTab=-9081434
++windowBackgroundWhiteGreenText=-10371737
++actionBarTabActiveText=-9151233
++chat_emojiPanelIcon=-9539985
++chat_topPanelMessage=1694498815
++statisticChartSignatureAlpha=-1946157057
++chat_emojiSearchIcon=-9211020
++chat_emojiPanelTrendingDescription=-8553090
++calls_callReceivedGreenIcon=-12001930
++chats_pinnedOverlay=201326591
++windowBackgroundWhiteInputField=-11513776
++avatar_backgroundRed=-2326437
++avatar_background2Red=-2530993
++chat_emojiPanelBadgeBackground=-9546763
++chat_inForwardedNameText=-6785028
++chats_actionBackground=-8626469
++avatar_nameInMessageGreen=-8531855
++chat_outContactNameText=-1
++chat_TextSelectionCursor=-9807891
++chat_inSiteNameText=-7177732
++chat_linkSelectBackground=1518232291
++chats_archivePullDownBackground=-14145496
++windowBackgroundWhiteBlueText=-4678913
++avatar_nameInMessageCyan=-11285306
++chat_inLocationBackground=-12829636
++radioBackground=-10461088
++profile_tabText=2030043135
++contextProgressOuter1=-9154568
++dialogTextGray3=-8553091
++dialogTextGray2=-8553091
++dialogTextGray4=-8553091
++chat_searchPanelIcons=1694498815
++windowBackgroundWhiteLinkText=-9414688
++chat_inAudioSeekbarSelected=-8358997
++chat_emojiPanelStickerPackSelectorLine=-8493841
++chat_outVenueInfoText=-6253322
++chat_outContactPhoneText=-6253322
++chat_inAudioTitleText=-7177732
++chat_messageLinkIn=-7177732
++chats_menuBackground=-14408666
++windowBackgroundCheckText=-1
++chat_serviceBackground=-1774766281
++chats_secretIcon=-9316522
++chat_inFileBackground=-13882324
++chat_inBubbleSelected=-12766879
++chat_mediaMenu=-1
++chat_outViewsSelected=-3424518
++chat_outInstant=-1
++chat_emojiPanelShadowLine=-1610612736
++actionBarDefaultSearchPlaceholder=-2097152001
++profile_tabSelector=268435455
++actionBarActionModeDefaultSelector=520093695
++chat_outForwardedNameText=-4477697
++dialogRoundCheckBox=-8493841
++chat_emojiPanelTrendingTitle=-1
++actionBarTabLine=-10533889
++chat_stickersHintPanel=-14606046
++chat_outSiteNameText=-1
++windowBackgroundWhite=-14608338
++chat_compact_backgroundGradient=0
++chat_compact_glassOutline=0
++chat_compact_glassShadow=0
++chat_compact_glassHairline=0
++chat_compact_topicSeparatorText=-1
++chat_compact_inputGlassOutline=0
++chat_compact_buttonGlassOutline=0
++chat_compact_fadeEdge=-15198183
++chat_compact_fadeMiddle=-1558702055
++chat_compact_actionBackground=452984831
++chat_compact_actionText=-1
++chat_compact_actionIcon=-1
++chat_compact_botButtonText=-1
++chat_compact_pullingDownText=-1
++chat_compact_topicEmptyText=-1
++chat_compact_progress=-1
++chat_compact_outBackground=452984831
++chat_compact_outTimeText=-2130706433
++chat_compact_outCheck=-1
++chat_compact_outReplyBackground=234881023
++chat_compact_outReplyLine=-1
++chat_compact_outReplyText=-1
++chat_compact_inTimeText=-2139259007
++chat_compact_replyText=-2130706433
++chat_compact_sideButtonIcon=-1
++chat_compact_inAudioDuration=-1
++chat_compact_inWaveform=-1
++chat_compact_inWaveformBackground=1308622847
++chat_compact_inTranscribeButton=-1
++chat_compact_outAccent=-1
++chat_compact_outAccentFill=-1
++chat_compact_outAccentIcon=-14935519
++chat_compact_outSecondaryText=-2130706433
++chat_compact_outAccentLight=536870911
++chat_compact_outAccentBorder=872415231
++chat_compact_reactionBackground=452984831
++chat_compact_reactionText=-1
++chat_compact_reactionBackgroundSelected=-1
++chat_compact_reactionTextSelected=-14935519
++chat_outUpCall=-1
++chat_inVoiceSeekbarSelected=-8358997
++dialogTextGray=-8553091
++chat_messageLinkOut=-4477185
++chats_nameArchived=-5592406
++avatar_backgroundArchived=-12829636
++picker_badge=-8628489
++chat_outFileInfoSelectedText=-3424518
++chats_tabletSelectedOverlay=268435455
++chat_outAudioDurationSelectedText=-6253322
++avatar_backgroundArchivedHidden=-10140440
++undo_background=-182970344
++premiumGradientBackground3=-16777216
++premiumGradientBackground4=-16777216
++premiumGradientBackground1=-16317681
++premiumGradientBackground2=-16383481
++premiumStarGradient1=-2342678
++premiumStarGradient2=-4233217
++dialogTextHint=-8553091
++statisticChartLine_blue=-7712001
++statisticChartLine_indigo=-1745702
++statisticChartLine_red=-832444
++statisticChartLine_lightblue=-7914260
++statisticChartLine_lightgreen=-7352519
++statisticChartLine_golden=-2184161
++statisticChartLine_green=-12729793
++statisticChartLine_orange=-881607
++color_blue=-7712001
++color_purple=-1745702
++color_red=-832444
++color_lightblue=-7914260
++color_lightgreen=-7352519
++color_yellow=-2184161
++color_green=-12729793
++color_orange=-881607
++chat_topPanelTitle=-8232716
++chat_inAudioCacheSeekbar=-10461088
++chat_outContactIcon=-1
++chat_inFileInfoText=-9013641
++avatar_subtitleInProfileBlue=2029911551
++key_chat_messagePanelVoiceLockShadow=0
++chat_inPreviewLine=-7177732
++profile_creatorIcon=-8493841
++profile_actionBackground=-9482277
++chats_sentCheck=-10205453
++statisticChartInactivePickerChart=-667537085
++chats_unreadCounterMuted=-12237499
++chat_outVoiceSeekbarFill=-1
++chat_outReplyLine=-7241985
++chat_messagePanelIcons=1694498815
++chat_inReplyMediaMessageText=-8421247
++inappPlayerTitle=1862270975
++chat_emojiPanelIconSelected=-8493841
++progressCircle=-7838467
++chat_inContactBackground=-8630040
++chat_botKeyboardButtonBackground=-13882322
++chats_menuItemIcon=-8224126
++chat_outVenueInfoSelectedText=-6253322
++wallpaperFileOffset=-1
++chat_outBubbleShadow=838860800
++checkboxSquareBackground=-9018139
++chat_mediaSentClock=-1291845633
++files_folderIcon=-1
++chat_outTextSelectionHighlight=2123464429
++switchTrackBlue=-9934742
++chat_topPanelClose=1694498815
++chats_verifiedBackground=-9812233
++chat_inTimeSelectedText=-6386221
++chat_outFileBackgroundSelected=520093695
++chat_outVoiceSeekbarSelected=-7245092
++windowBackgroundWhiteGrayIcon=-8553091
++profile_verifiedCheck=-1
++listSelectorSDK21=234881023
++key_chat_messagePanelVoiceLockBackground=-14606046
++chat_outFileNameText=-1
++picker_enabledButton=-7902465
++inappPlayerBackground=-15066597
++avatar_nameInMessagePink=-1543014
++windowBackgroundWhiteGrayText=-5989707
++statisticChartSignature=-1213357118
++actionBarDefaultSubmenuItemIcon=-1
++chat_attachPollBackground=-2183099
++avatar_nameInMessageBlue=-8889110
++dialogTextBlack=-592138
++actionBarDefault=-15002584
++location_placeLocationBackground=-8230697
++profile_actionIcon=-1
++windowBackgroundUnchecked=-14803424
++actionBarDefaultSelector=385875967
++chats_menuTopShadow=-1541595875
++chat_outAudioPerfomerText=-6253322
++sharedMedia_startStopLoadIcon=-8493841
++chat_serviceBackgroundSelected=1503372718
++inappPlayerPlayPause=-8493841
++chat_inVenueInfoText=-9013641
++checkboxSquareDisabled=1682719842
++chat_replyPanelIcons=-12049680
++fastScrollInactive=-12500671
++chat_outSentClockSelected=-3424518
++featuredStickers_addedIcon=-9417489
++chat_goDownButtonCounter=-1
++switchTrackBlueSelectorChecked=848923903
++chat_outFileBackground=520093695
++chats_name=-921103
++premiumStartSmallStarsColor=-1933057
++switchTrackBlueSelector=432519674
++chat_outBubbleSelected=-10073169
++avatar_backgroundInProfileBlue=-9087779
++chat_inFileNameText=-1
++inappPlayerPerformer=-1
++chat_inInstantSelected=-4675090
++chat_outFileInfoText=-6320161
++chat_inLocationIcon=-1
++chat_outContactPhoneSelectedText=-6253322
++chat_unreadMessagesStartBackground=-14606046
++chat_inLoaderPhoto=-13882324
++chat_inFileInfoSelectedText=-6386221
++chat_wallpaper=-15725289
++chat_outMenuSelected=-540295430
++fastScrollActive=-12049680
++chat_muteIcon=1688577445
++chat_selectedBackground=713449443
++chat_inAudioDurationText=-9013641
++chat_recordedVoiceBackground=-8958482
++chat_secretTimeText=-3289650
++groupcreate_sectionText=-1711276033
++actionBarDefaultSubmenuItem=-1
++chats_actionMessage=-8428311
++chat_addContact=-7177732
++avatar_actionBarSelectorBlue=436207615
++switchTrackChecked=-7776792
++windowBackgroundWhiteHintText=-8553091
++chat_inLoader=-8564503
++chat_adminSelectedText=-6386221
++groupcreate_spanText=-657931
++player_actionBarSelector=-14013910
++key_player_progressCachedBackground=-11184811
++chat_outTimeText=-6253322
++chat_outBubble=-10340171
++statisticChartChevronColor=-9012091
++chats_menuItemText=-184549377
++chats_message=-8224126
++chat_outReplyNameText=-5267457
++chats_menuTopBackgroundCats=-15000805
++chat_outReplyMediaMessageText=-6253322
++chat_textSelectBackground=1518232291
++chat_messagePanelVoiceDelete=-1
++chat_inAudioProgress=-1
++chat_inReactionButtonTextSelected=-1
++chats_date=-8882056
++chat_messagePanelText=-1
++actionBarTabSelector=828069994
++key_sheet_scrollUp=637534207
++player_buttonActive=-8493841
++undo_cancelColor=-7181057
++chat_outContactBackground=-8230697
++sharedMedia_linkPlaceholder=-14474460
++windowBackgroundWhiteBlueText7=-7177732
++windowBackgroundWhiteBlueText3=-9089553
++windowBackgroundWhiteBlueText2=-10601747
++windowBackgroundWhiteBlueText5=-8493841
++windowBackgroundWhiteBlueText4=-8493841
++stickers_menuSelector=402653183
++chat_inViewsSelected=-6386221
++chat_emojiBottomPanelIcon=-9539985
++windowBackgroundWhiteLinkSelection=1032348925
++player_background=-14474461
++inappPlayerClose=1862270975
++chat_outMediaIcon=-1
++chats_message_threeLines=-8224126
++player_actionBarSubtitle=1694498815
++chat_outAudioCacheSeekbar=-1
++chat_attachContactBackground=-2183099
++chats_sentClock=-9539986
++chat_inAudioSeekbar=-11119018
++dialogSearchIcon=-8882056
++chat_inPreviewInstantText=-7177732
++chats_archiveBackground=-9681454
++dialog_liveLocationProgress=-8230697
++chat_inViews=-8881024
++chat_outLoaderSelected=-1
++dialogButtonSelector=436207615
++chats_archivePinBackground=-13619152
++player_actionBarItems=-1
++chat_sentError=-633010
++player_progressBackground=-12829636
++chat_inAudioDurationSelectedText=-6386221
++windowBackgroundWhiteGrayText2=1862139391
++chat_outAudioSeekbarSelected=-560497153
++windowBackgroundWhiteGrayText8=-8553091
++windowBackgroundWhiteGrayText5=-8094311
++windowBackgroundWhiteGrayText6=-8553091
++windowBackgroundWhiteGrayText3=-7960954
++windowBackgroundWhiteGrayText4=-9803158
++chat_inTimeText=-8552575
++dialogRadioBackground=-10855846
++statisticChartRipple=749642962
++chat_BlurAlpha=-1308622848
++chat_BlurAlphaSlow=-1056964608
++chat_outBubbleGradient=-11846727
++chat_outReplyMessageText=-1
++chat_recordedVoiceDot=-1221292
++chat_messagePanelBackground=-14803425
++chat_inReactionButtonText=-1
++chats_messageArchived=-8224126
++chat_inVoiceSeekbarFill=-8493841
++graySection=-16053492
++chat_outAudioSeekbar=-543719937
++chats_muteIcon=-11184811
++chat_inVoiceSeekbar=-10263709
++chat_outFileProgress=-1
++profile_verifiedBackground=-8430088
++chat_outLoader=-1
++chats_actionPressedBackground=-8490778
++windowBackgroundWhiteGreenText2=-10366101
++chat_replyPanelName=-8101127
++chat_outMediaIconSelected=-1
++windowBackgroundWhiteValueText=-527603203
++chat_outAudioDurationText=-6253322
++chat_outMenu=-5927181
++chat_goDownButton=-14606046
++chats_secretName=-9316522
++chat_inMenu=-10656924
++chat_recordVoiceCancel=-8430100
++chat_outReplyMediaMessageSelectedText=-6253322
++chat_messageTextIn=-328966
++chats_attachMessage=-8224126
++chat_topPanelBackground=-15066597
++chat_outSentClock=-5531153
++dialogBackgroundGray=-14013910
++chat_searchPanelText=-1
++chat_inContactIcon=-1
++code_comment=-2130706433
++chat_outCodeBackground=865678538
++chat_inCodeBackground=-1
++code_keyword=-27776
++code_constant=-27776
++code_function=-27776
++code_string=-7806088
++code_operator=2147483647
++code_number=-10887465
++code_comment=2147483647
++iv_background=-16777216
++iv_backgroundGray=-14737633
++iv_navigationBackground=-16777216
++table_background=179606271
++table_border=436207615
++dialogCardShadow=1073741824
++dialogTopBackground=-12045672
++share_icon=-1
++share_linkText=-1207959553
++share_linkBackground=352321535
++glass_defaultIcon=-1593835521
++glass_defaultText=-1593835521
++glass_targetMainTabs=-14474460
++glass_targetMainTopPanel=-14474460
++chat_lockIcon=-1
++stories_circle_closeFriends1=-3544264
++stories_circle_closeFriends2=-16137881
++stories_circle_dialog1=-11866795
++stories_circle_dialog2=-10531329
++stories_circle1=-12984516
++stories_circle2=-10007041
++chat_msgIvButtonPrimaryIn=#ff229af0
++chat_msgIvButtonPrimaryInPressed=-10468645
++chat_msgIvButtonPrimaryInText=#ffffffff
++chat_msgIvButtonPrimaryOut=#ff229af0
++chat_msgIvButtonPrimaryOutPressed=-10468645
++chat_msgIvButtonPrimaryOutText=#ffffffff
++chat_msgIvButtonDangerInText=#ffff6d6d
++chat_msgIvButtonSuccessInText=#ff78ff7b
++chat_msgIvButtonDefaultInlineInText=#ff298acf
++chat_msgIvButtonDefaultInlineIn=#19298acf
++chat_msgIvButtonDefaultInlineInPressed=#28298acf
++wallet_out_commentBorder=-11515551
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java b/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+index ca82181..c1326b0 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+@@ -22,18 +22,18 @@ public class BuildVars {
+     public static boolean LOGS_ENABLED = BuildConfig.DEBUG_VERSION;
+     public static boolean DEBUG_PRIVATE_VERSION = BuildConfig.DEBUG_PRIVATE_VERSION;
+     public static boolean USE_CLOUD_STRINGS = true;
+-    public static boolean CHECK_UPDATES = true;
++    public static boolean CHECK_UPDATES = false;
+     public static boolean NO_SCOPED_STORAGE = Build.VERSION.SDK_INT <= 29;
+     public static String BUILD_VERSION_STRING = BuildConfig.BUILD_VERSION_STRING;
+ 
+-    public static int APP_ID = 4;
+-    public static String APP_HASH = "014b35b6184100b085b0d0572f9b5103";
++    public static int APP_ID = BuildConfig.ARIGRAM_API_ID;
++    public static String APP_HASH = BuildConfig.ARIGRAM_API_HASH;
+ 
+     // SafetyNet key for Google Identity SDK, set it to empty to disable
+-    public static String SAFETYNET_KEY = "AIzaSyDqt8P-7F7CPCseMkOiVRgb1LY8RN1bvH8";
++    public static String SAFETYNET_KEY = "";
+     public static String PLAYSTORE_APP_URL = "https://play.google.com/store/apps/details?id=org.telegram.messenger";
+     public static String HUAWEI_STORE_URL = "https://appgallery.huawei.com/app/C101184875";
+-    public static String GOOGLE_AUTH_CLIENT_ID = "760348033671-81kmi3pi84p11ub8hp9a1funsv0rn2p9.apps.googleusercontent.com";
++    public static String GOOGLE_AUTH_CLIENT_ID = "";
+ 
+     public static String HUAWEI_APP_ID = "101184875";
+ 
+@@ -41,7 +41,7 @@ public class BuildVars {
+     public static boolean IS_BILLING_UNAVAILABLE = false;
+ 
+     // works only on official app ids, disable on your forks
+-    public static boolean SUPPORTS_PASSKEYS = true;
++    public static boolean SUPPORTS_PASSKEYS = false;
+     // the second main tab: News, or Contacts as before them
+ 
+     public static boolean SUPPORTS_FPNV = true;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java
+new file mode 100644
+index 0000000..a4a5e66
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java
+@@ -0,0 +1,92 @@
++package org.telegram.ui;
++
++import android.app.Activity;
++import android.content.ActivityNotFoundException;
++import android.content.Context;
++import android.content.Intent;
++import android.net.ConnectivityManager;
++import android.net.NetworkCapabilities;
++import android.provider.Settings;
++import android.widget.Toast;
++
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++
++import org.telegram.messenger.R;
++import org.telegram.ui.ActionBar.AlertDialog;
++import org.telegram.ui.ActionBar.Theme;
++
++final class AriGramSettings {
++    private AriGramSettings() {
++    }
++
++    static void applyTheme(Context context) {
++        File temporary = null;
++        try {
++            temporary = File.createTempFile("arigram-", ".attheme", context.getCacheDir());
++            try (InputStream input = context.getAssets().open("arigram.attheme");
++                 FileOutputStream output = new FileOutputStream(temporary)) {
++                byte[] buffer = new byte[8192];
++                int count;
++                while ((count = input.read(buffer)) != -1) {
++                    output.write(buffer, 0, count);
++                }
++            }
++            if (Theme.applyThemeFile(temporary, "AriGram Violet.attheme", null, false) != null) {
++                return;
++            }
++        } catch (IOException ignored) {
++            // The theme has not been changed.
++        } finally {
++            if (temporary != null) {
++                temporary.delete();
++            }
++        }
++        Toast.makeText(context, R.string.arigram_theme_failed, Toast.LENGTH_SHORT).show();
++    }
++
++    static void showConnectionDiagnostics(Activity activity, Theme.ResourcesProvider resources) {
++        if (activity == null) {
++            return;
++        }
++        ConnectivityManager manager = activity.getSystemService(ConnectivityManager.class);
++        NetworkCapabilities capabilities = manager == null ? null
++                : manager.getNetworkCapabilities(manager.getActiveNetwork());
++
++        String message = activity.getString(R.string.arigram_none);
++        if (capabilities != null) {
++            int transport = R.string.arigram_other;
++            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
++                transport = R.string.arigram_wifi;
++            } else if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
++                transport = R.string.arigram_mobile;
++            } else if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
++                transport = R.string.arigram_ethernet;
++            } else if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
++                transport = R.string.arigram_vpn_on;
++            }
++            int validation = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
++                    ? R.string.arigram_validated : R.string.arigram_unvalidated;
++            int vpn = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
++                    ? R.string.arigram_vpn_on : R.string.arigram_vpn_off;
++            message = activity.getString(transport) + "\n" + activity.getString(validation);
++            if (transport != vpn) {
++                message += "\n" + activity.getString(vpn);
++            }
++        }
++        new AlertDialog.Builder(activity, resources)
++                .setTitle(activity.getString(R.string.arigram_network))
++                .setMessage(message)
++                .setPositiveButton(activity.getString(R.string.OK), null)
++                .setNeutralButton(activity.getString(R.string.arigram_vpn_settings), (dialog, button) -> {
++                    try {
++                        activity.startActivity(new Intent(Settings.ACTION_VPN_SETTINGS));
++                    } catch (ActivityNotFoundException | SecurityException ignored) {
++                        Toast.makeText(activity, R.string.arigram_vpn_unavailable, Toast.LENGTH_SHORT).show();
++                    }
++                })
++                .show();
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
+index 9f8f097..2790a3a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
+@@ -34,9 +34,6 @@ import android.opengl.GLES20;
+ import android.opengl.GLUtils;
+ import android.os.Looper;
+ import android.os.Parcelable;
+-import android.text.SpannableStringBuilder;
+-import android.text.Spanned;
+-import android.text.style.ImageSpan;
+ import android.util.TypedValue;
+ import android.view.Display;
+ import android.view.Gravity;
+@@ -73,7 +70,6 @@ import org.telegram.ui.ActionBar.AlertDialog;
+ import org.telegram.ui.ActionBar.BaseFragment;
+ import org.telegram.ui.ActionBar.Theme;
+ import org.telegram.ui.ActionBar.ThemeBind;
+-import org.telegram.ui.ActionBar.ThemeColors;
+ import org.telegram.ui.ActionBar.ThemeDescription;
+ import org.telegram.ui.Components.BottomPagesView;
+ import org.telegram.ui.Components.LayoutHelper;
+@@ -113,7 +109,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+     private int lastPage = 0;
+     private boolean justCreated = false;
+     private boolean startPressed = false;
+-    private Drawable logoDrawable;
+     private CharSequence[] titles;
+     private String[] messages;
+     private int currentViewPagerPage;
+@@ -142,7 +137,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+                 LocaleController.getString(R.string.Page6Title)
+         };
+         messages = new String[]{
+-                LocaleController.getString(R.string.Page1Message),
++                LocaleController.getString(R.string.arigram_intro),
+                 LocaleController.getString(R.string.Page2Message),
+                 LocaleController.getString(R.string.Page3Message),
+                 LocaleController.getString(R.string.Page5Message),
+@@ -154,12 +149,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+ 
+     @Override
+     public View createView(Context context) {
+-        logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo).mutate();
+-        logoDrawable.setBounds(0, dp(8.666f), dp(115), dp(35));
+-        SpannableStringBuilder ssb = new SpannableStringBuilder(LocaleController.getString(R.string.Page1Title));
+-        ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+-        titles[0] = ssb;
+-
++        titles[0] = LocaleController.getString(R.string.arigram_app_name);
+ 
+         actionBar.setAddToContainer(false);
+ 
+@@ -792,10 +782,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+             loadTexture(R.drawable.intro_powerful_star, 18);
+             loadTexture(R.drawable.intro_private_door, 19);
+             loadTexture(R.drawable.intro_private_screw, 20);
+-            loadTexture(R.drawable.intro_tg_plane, 21);
++            loadTexture(R.mipmap.arigram_launcher, 21);
+             loadTexture(v -> {
+                 Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+-                paint.setColor(ThemeColors.TELEGRAM_COLOR); // It's logo color, it should not be colored by the theme
++                paint.setColor(0xFF100D17);
+                 int size = dp(ICON_HEIGHT_DP);
+                 Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                 Canvas c = new Canvas(bm);
+@@ -964,7 +954,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+ 
+     private void updateColors(boolean fromTheme) {
+         startMessagingButtonBackground.setColors(new int[]{getThemedColor(Theme.key_featuredStickers_addButton), getThemedColor(Theme.key_featuredStickers_addButton2)});
+-        logoDrawable.setColorFilter(Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultTitle), 0.9f), PorterDuff.Mode.MULTIPLY);
+         fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+         switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+         startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
+@@ -1003,7 +992,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+     };
+ 
+     // last colors applied by onThemeColorsChanged(): avoids per-frame allocations
+-    private int lastButtonColor1, lastButtonColor2, lastLogoColor, lastDarkThemeColor;
++    private int lastButtonColor1, lastButtonColor2, lastDarkThemeColor;
+ 
+     @Override
+     public void onThemeColorsChanged() {
+@@ -1018,11 +1007,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+                 lastButtonColor2 = buttonColor2;
+                 startMessagingButtonBackground.setColors(new int[]{buttonColor1, buttonColor2});
+             }
+-            final int logoColor = Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultTitle), 0.9f);
+-            if (logoDrawable != null && logoColor != lastLogoColor) {
+-                lastLogoColor = logoColor;
+-                logoDrawable.setColorFilter(logoColor, PorterDuff.Mode.MULTIPLY);
+-            }
+             fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+             if (switchLanguageTextView != null) {
+                 switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProxyListActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProxyListActivity.java
+index 271182c..de895d4 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ProxyListActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ProxyListActivity.java
+@@ -388,6 +388,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
+         setHasOwnBackground(true);
+         simpleActionBar.setBackButtonDrawable(new BackDrawable(false));
+         simpleActionBar.setTitle(getString(R.string.ProxySettings));
++        simpleActionBar.createMenu().addItem(40, R.drawable.msg_info)
++                .setContentDescription(getString(R.string.arigram_network));
+         if (parentLayout != null && parentLayout.isLayersLayout()) {
+             simpleActionBar.setOccupyStatusBar(false);
+         }
+@@ -396,6 +398,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
+             public void onItemClick(int id) {
+                 if (id == -1) {
+                     finishFragment();
++                } else if (id == 40) {
++                    AriGramSettings.showConnectionDiagnostics(getParentActivity(), getResourceProvider());
+                 }
+             }
+         });
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+index e2b917b..263951f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -278,6 +278,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+                     }
+                 } else if (id == 2) {
+                     presentSettingFragment(new LogoutActivity());
++                } else if (id == 40) {
++                    AriGramSettings.applyTheme(context);
++                } else if (id == 41) {
++                    AriGramSettings.showConnectionDiagnostics(getParentActivity(), resourceProvider);
+                 }
+             }
+         });
+@@ -310,6 +314,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+ 
+         otherItem = menu.addItem(1, R.drawable.ic_ab_other);
+         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
++        otherItem.addSubItem(40, R.drawable.msg_theme, getString(R.string.arigram_theme));
++        otherItem.addSubItem(41, R.drawable.msg_info, getString(R.string.arigram_network));
+         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
+ 
+         search = new ProfileActivity.SearchAdapter(this, context) {
+diff --git a/TMessagesProj/src/main/res/mipmap-xxxhdpi/arigram_launcher.webp b/TMessagesProj/src/main/res/mipmap-xxxhdpi/arigram_launcher.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..707a4edad2e3e440bb0bc8e5d9a44c5b2faf2514
+GIT binary patch
+literal 1814
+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
+E0HV^23jhEB
+
+literal 0
+HcmV?d00001
+
+diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
+new file mode 100644
+index 0000000..e8e49e5
+--- /dev/null
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -0,0 +1,18 @@
++<resources>
++    <string name="arigram_app_name">AriGram</string>
++    <string name="arigram_network">Диагностика подключения</string>
++    <string name="arigram_theme">Включить фиолетовую тему AriGram</string>
++    <string name="arigram_theme_failed">Не удалось применить тему.</string>
++    <string name="arigram_wifi">Wi-Fi</string>
++    <string name="arigram_mobile">Мобильная сеть</string>
++    <string name="arigram_ethernet">Ethernet</string>
++    <string name="arigram_other">Другая сеть</string>
++    <string name="arigram_none">Нет активной сети</string>
++    <string name="arigram_validated">Android подтвердил доступ в интернет</string>
++    <string name="arigram_unvalidated">Android не подтвердил доступ в интернет</string>
++    <string name="arigram_vpn_on">Обнаружено VPN-подключение</string>
++    <string name="arigram_vpn_off">VPN-подключение не обнаружено</string>
++    <string name="arigram_vpn_settings">Открыть настройки VPN Android</string>
++    <string name="arigram_vpn_unavailable">Настройки VPN недоступны на этом устройстве.</string>
++    <string name="arigram_intro">Независимый клиент на базе Telegram API.</string>
++</resources>
+diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
+new file mode 100644
+index 0000000..a29822e
+--- /dev/null
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -0,0 +1,18 @@
++<resources>
++    <string name="arigram_app_name">AriGram</string>
++    <string name="arigram_network">Connection diagnostics</string>
++    <string name="arigram_theme">Apply AriGram violet theme</string>
++    <string name="arigram_theme_failed">Could not apply the theme.</string>
++    <string name="arigram_wifi">Wi-Fi</string>
++    <string name="arigram_mobile">Mobile network</string>
++    <string name="arigram_ethernet">Ethernet</string>
++    <string name="arigram_other">Other network</string>
++    <string name="arigram_none">No active network</string>
++    <string name="arigram_validated">Internet verified by Android</string>
++    <string name="arigram_unvalidated">Internet unverified by Android</string>
++    <string name="arigram_vpn_on">VPN transport detected</string>
++    <string name="arigram_vpn_off">VPN transport not detected</string>
++    <string name="arigram_vpn_settings">Open Android VPN settings</string>
++    <string name="arigram_vpn_unavailable">VPN settings are unavailable on this device.</string>
++    <string name="arigram_intro">An independent client powered by the Telegram API.</string>
++</resources>
+diff --git a/TMessagesProj_AppStandalone/build.gradle b/TMessagesProj_AppStandalone/build.gradle
+index 1551269..31b1c50 100644
+--- a/TMessagesProj_AppStandalone/build.gradle
++++ b/TMessagesProj_AppStandalone/build.gradle
+@@ -50,17 +50,17 @@ android {
+ 
+     signingConfigs {
+         debug {
+-            storeFile file("../TMessagesProj/config/release.keystore")
+-            storePassword RELEASE_STORE_PASSWORD
+-            keyAlias RELEASE_KEY_ALIAS
+-            keyPassword RELEASE_KEY_PASSWORD
++            storeFile file(System.getenv("ARIGRAM_ANDROID_TEST_KEYSTORE") ?: new File(System.getProperty("user.home"), ".android/debug.keystore"))
++            storePassword "android"
++            keyAlias "androiddebugkey"
++            keyPassword "android"
+         }
+ 
+         release {
+-            storeFile file("../TMessagesProj/config/release.keystore")
+-            storePassword RELEASE_STORE_PASSWORD
+-            keyAlias RELEASE_KEY_ALIAS
+-            keyPassword RELEASE_KEY_PASSWORD
++            storeFile file(System.getenv("ARIGRAM_ANDROID_KEYSTORE") ?: "../local-signing/arigram-release.keystore")
++            storePassword System.getenv("ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD")
++            keyAlias System.getenv("ARIGRAM_ANDROID_RELEASE_KEY_ALIAS")
++            keyPassword System.getenv("ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD")
+         }
+     }
+ 
+diff --git a/gradle.properties b/gradle.properties
+index 17bb1dc..38ffd48 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -15,7 +15,7 @@
+ #Sat Mar 12 05:53:50 MSK 2016
+ APP_VERSION_CODE=7303
+ APP_VERSION_NAME=13.2.2
+-APP_PACKAGE=org.telegram.messenger
++APP_PACKAGE=app.arigram.messenger
+ IS_PRIVATE=false
+ RELEASE_KEY_PASSWORD=android
+ RELEASE_KEY_ALIAS=androidkey

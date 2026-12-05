@@ -1,5 +1,28 @@
 # AriGram Android
 
-AriGram is an independent client that uses the Telegram API. This private repository tracks changes for Android.
+Независимый клиент на базе Telegram Android 13.2.2, слой API и сетевой стек взяты из закреплённого upstream. Исходный архив совпадает с соответствующим деревом GitHub по всем 14 160 Git-блобам. Применённые изменения видны в [патче](patches/arigram.patch). Лицензия GPLv2 сохранена.
 
-The original source archive was preserved. The development branch pins the corresponding upstream source and contains the AriGram changes and verification workflow.
+## Сборка
+
+В Linux или GitHub Actions установите JDK 17 или 21, SDK 36, Build Tools 36.0.0, NDK 27.2.12479018 и CMake 3.22.1. Gradle Wrapper использует Gradle 8.13. Архив исходников не включает 21 подмодуль. Загрузите закреплённые версии командой:
+
+```bash
+bash checkout-upstream.sh upstream --submodules
+```
+
+Зарегистрируйте отдельное приложение на [my.telegram.org](https://my.telegram.org/apps). Передайте `ARIGRAM_TELEGRAM_API_ID` и `ARIGRAM_TELEGRAM_API_HASH` через переменные окружения. Создайте Android-приложение с ID `app.arigram.messenger.web` в собственном Firebase-проекте. Поместите `google-services.json` в `upstream/TMessagesProj_AppStandalone/` и храните этот файл вне Git.
+
+Для тестовой подписи нужен локальный стандартный debug keystore Android. Его можно указать через `ARIGRAM_ANDROID_TEST_KEYSTORE`. Команда debug-сборки создаёт APK для четырёх ABI, включая ARM64.
+
+```bash
+cd upstream
+bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug
+```
+
+Для распространяемой сборки используйте `:TMessagesProj_AppStandalone:assembleAfatStandalone`. Передайте `ARIGRAM_ANDROID_KEYSTORE`, `ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD`, `ARIGRAM_ANDROID_RELEASE_KEY_ALIAS` и `ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD`. Храните резервную копию ключа подписи отдельно. Новый ID создаёт отдельную установку. Сетевой вход и обновления подписок требуют проверки на устройстве.
+
+GitHub Actions проверяет патч на pull request. Для ручной тестовой сборки задайте секреты `ARIGRAM_TELEGRAM_API_ID`, `ARIGRAM_TELEGRAM_API_HASH` и `ARIGRAM_GOOGLE_SERVICES_JSON` в окружении репозитория `native-build`. Запускайте сборку только с доверенной ветки.
+
+## Интерфейс
+
+Фиолетовая тема в меню дополнительных действий настроек. Снимок диагностики подключения открывается из настроек и с экрана прокси, который доступен до входа. Диагностика локально читает тип сети, наличие VPN-транспорта и результат системной проверки интернета. Ссылка открывает системные настройки VPN.
