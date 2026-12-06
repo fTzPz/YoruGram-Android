@@ -141,3 +141,14 @@ index 248107b..5f062c0 100644
              minifyEnabled shrinkStandalone
              shrinkResources shrinkStandalone
              multiDexEnabled true
+diff --git a/gradle.properties b/gradle.properties
+index 88f34de..2b691f2 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -31,3 +31,6 @@ android.enableR8.fullMode=true
+ android.r8.optimizedResourceShrinking=true
+ android.enableResourceOptimizations=true
+ org.gradle.tooling.parallel=true
++
++# Java records in dependencies need global synthetics in debug APKs.
++android.enableApiModelingAndGlobalSynthetics=true
