@@ -46,3 +46,5 @@ GitHub Actions проверяет патч на pull request. Для ручно�
 В GitHub Actions адрес кабинета передаётся через переменную среды `ARIGRAM_SERVICE_ORIGIN` в окружении `native-build`. Запуск сборки кандидата доступен вручную или при загрузке коммита с отметкой `[native-build]` в рабочую ветку. Перед запуском компилятора Actions проверяет наличие параметров зарегистрированного приложения Telegram.
 
 Ручной запуск workflow из ветки `feature/android` принимает вариант `debug` или `standalone`. Для `standalone` задайте HTTPS-адрес кабинета и секреты `ARIGRAM_ANDROID_KEYSTORE_B64`, `ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD`, `ARIGRAM_ANDROID_RELEASE_KEY_ALIAS` и `ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD`. Используйте ключ предыдущего выпуска для обновления уже установленных копий. Actions проверяет подпись, пакет, наличие ARM64 и формирует SHA-256.
+
+Режим `pilot` собирает отдельный ARM64 APK с пакетом `app.arigram.messenger.web.pilot`. Он устанавливается рядом с обычным AriGram. В пилоте адрес HTTPS можно выбрать из пункта «Аккаунт и инструменты AriGram». CI помещает проверенный промежуточный APK в приватные артефакты. Подпись пилотным ключом выполняется после скачивания.

@@ -10,7 +10,7 @@ on:
         required: true
         default: debug
         type: choice
-        options: [debug, standalone]
+        options: [debug, pilot, standalone]
 permissions:
   contents: read
 jobs:
@@ -42,7 +42,7 @@ jobs:
           bash tests/run.sh upstream "$RUNNER_TEMP/tunnel.aar"
   check-native-config:
     if: >-
-      github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/android' && contains(github.event.head_commit.message, '[native-build]'))
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/android' && (contains(github.event.head_commit.message, '[native-build]') || contains(github.event.head_commit.message, '[pilot-build]')))
     runs-on: ubuntu-latest
     environment: native-build
     timeout-minutes: 5
@@ -53,7 +53,7 @@ jobs:
           ARIGRAM_TELEGRAM_API_ID: ${{ secrets.ARIGRAM_TELEGRAM_API_ID }}
           ARIGRAM_TELEGRAM_API_HASH: ${{ secrets.ARIGRAM_TELEGRAM_API_HASH }}
           ARIGRAM_SERVICE_ORIGIN: ${{ vars.ARIGRAM_SERVICE_ORIGIN }}
-          ARIGRAM_BUILD_VARIANT: ${{ inputs.package || 'debug' }}
+          ARIGRAM_BUILD_VARIANT: ${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot') || 'debug' }}
           ARIGRAM_SIGNING_CONFIGURED: ${{ secrets.ARIGRAM_ANDROID_KEYSTORE_B64 != '' && secrets.ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD != '' && secrets.ARIGRAM_ANDROID_RELEASE_KEY_ALIAS != '' && secrets.ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD != '' }}
         run: |
           set -euo pipefail
@@ -98,7 +98,7 @@ jobs:
           ARIGRAM_TELEGRAM_API_HASH: ${{ secrets.ARIGRAM_TELEGRAM_API_HASH }}
           ARIGRAM_SERVICE_ORIGIN: ${{ vars.ARIGRAM_SERVICE_ORIGIN }}
           FIREBASE_CONFIG: ${{ secrets.ARIGRAM_GOOGLE_SERVICES_JSON }}
-          ARIGRAM_BUILD_VARIANT: ${{ inputs.package || 'debug' }}
+          ARIGRAM_BUILD_VARIANT: ${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot') || 'debug' }}
           ARIGRAM_ANDROID_KEYSTORE_B64: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_KEYSTORE_B64 || '' }}
           ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD || '' }}
           ARIGRAM_ANDROID_RELEASE_KEY_ALIAS: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_RELEASE_KEY_ALIAS || '' }}
@@ -111,6 +111,9 @@ jobs:
           if [ -n "$FIREBASE_CONFIG" ]; then
             printf '%s' "$FIREBASE_CONFIG" > TMessagesProj_AppStandalone/google-services.json
             export ARIGRAM_ENABLE_FIREBASE=1
+          fi
+          if [ "$ARIGRAM_BUILD_VARIANT" = pilot ]; then
+            export ARIGRAM_ANDROID_PILOT=1 ARIGRAM_ANDROID_ARM64_ONLY=1
           fi
           if [ "$ARIGRAM_BUILD_VARIANT" = standalone ]; then
             if ! [ -n "$ARIGRAM_SERVICE_ORIGIN" ] || ! [ -n "$ARIGRAM_ANDROID_KEYSTORE_B64" ] ||
@@ -126,19 +129,25 @@ jobs:
           else
             export ARIGRAM_ANDROID_TEST_KEYSTORE="$RUNNER_TEMP/arigram-debug.keystore"
             keytool -genkeypair -keystore "$ARIGRAM_ANDROID_TEST_KEYSTORE" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AriGram Debug'
-            bash gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug
+            bash gradlew --no-daemon --max-workers=2 :TMessagesProj_AppStandalone:assembleAfatDebug
           fi
       - name: Verify the candidate APK
         shell: bash
         env:
-          ARIGRAM_BUILD_VARIANT: ${{ inputs.package || 'debug' }}
+          ARIGRAM_BUILD_VARIANT: ${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot') || 'debug' }}
         run: |
           set -euo pipefail
-          apk="upstream/TMessagesProj_AppStandalone/build/intermediates/apk/afat/$ARIGRAM_BUILD_VARIANT/app.apk"
+          apk_variant=$ARIGRAM_BUILD_VARIANT
+          expected_package=app.arigram.messenger.web
+          if [ "$ARIGRAM_BUILD_VARIANT" = pilot ]; then
+            apk_variant=debug
+            expected_package=app.arigram.messenger.web.pilot
+          fi
+          apk="upstream/TMessagesProj_AppStandalone/build/intermediates/apk/afat/$apk_variant/app.apk"
           build_tools="$ANDROID_HOME/build-tools/36.0.0"
           "$build_tools/apksigner" verify --print-certs "$apk"
           "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/arigram-badging.txt"
-          grep -q "^package: name='app.arigram.messenger.web'" "$RUNNER_TEMP/arigram-badging.txt"
+          grep -Fq "package: name='$expected_package'" "$RUNNER_TEMP/arigram-badging.txt"
           unzip -Z1 "$apk" | awk '/^lib\/arm64-v8a\/[^/]+\.so$/ {found=1} END {exit !found}'
           mkdir -p artifacts
           cp "$apk" "artifacts/AriGram-Android-$ARIGRAM_BUILD_VARIANT.apk"
@@ -146,6 +155,6 @@ jobs:
           sha256sum "AriGram-Android-$ARIGRAM_BUILD_VARIANT.apk" > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: AriGram-Android-${{ inputs.package || 'debug' }}
+          name: AriGram-Android-${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot-signing-input') || 'debug' }}
           path: artifacts/
           if-no-files-found: error
