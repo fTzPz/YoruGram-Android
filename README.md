@@ -44,3 +44,5 @@ GitHub Actions проверяет патч на pull request. Для ручно�
 Скрипт подготовки исходников применяет [патч кабинета](patches/account-tools.patch) после основного патча AriGram.
 
 В GitHub Actions адрес кабинета передаётся через переменную среды `ARIGRAM_SERVICE_ORIGIN` в окружении `native-build`. Запуск сборки кандидата доступен вручную или при загрузке коммита с отметкой `[native-build]` в рабочую ветку. Перед запуском компилятора Actions проверяет наличие параметров зарегистрированного приложения Telegram.
+
+Ручной запуск workflow из ветки `feature/android` принимает вариант `debug` или `standalone`. Для `standalone` задайте HTTPS-адрес кабинета и секреты `ARIGRAM_ANDROID_KEYSTORE_B64`, `ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD`, `ARIGRAM_ANDROID_RELEASE_KEY_ALIAS` и `ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD`. Используйте ключ предыдущего выпуска для обновления уже установленных копий. Actions проверяет подпись, пакет, наличие ARM64 и формирует SHA-256.
