@@ -1,8 +1,16 @@
 diff --git a/TMessagesProj/build.gradle b/TMessagesProj/build.gradle
-index 4450811..c8d6ce5 100644
+index 4450811549815776d5832811e363c33f2638d9f1..b907f60bb6a4f206b50f39e76851b5ee0a6a51a0 100644
 --- a/TMessagesProj/build.gradle
 +++ b/TMessagesProj/build.gradle
-@@ -114,6 +114,14 @@ dependencies {
+@@ -42,6 +42,7 @@ configurations.all {
+ }
+ 
+ dependencies {
++    implementation 'com.wireguard.android:tunnel:1.0.20260102'
+     implementation 'androidx.core:core:1.16.0'
+     implementation 'androidx.palette:palette:1.0.0'
+     implementation 'androidx.exifinterface:exifinterface:1.3.6'
+@@ -114,6 +115,14 @@ dependencies {
      coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
  }
  
@@ -17,10 +25,11 @@ index 4450811..c8d6ce5 100644
  android {
      compileSdkVersion 36
      buildToolsVersion '36.0.0'
-@@ -145,6 +153,13 @@ android {
+@@ -145,7 +154,14 @@ android {
      }
  
      defaultConfig {
+-        minSdkVersion 23
 +        if (providers.environmentVariable("ARIGRAM_ANDROID_ARM64_ONLY").orNull == "1") {
 +            ndk {
 +                abiFilters "arm64-v8a"
@@ -28,11 +37,12 @@ index 4450811..c8d6ce5 100644
 +        }
 +        buildConfigField "int", "ARIGRAM_API_ID", arigramApiId
 +        buildConfigField "String", "ARIGRAM_API_HASH", "\"" + arigramApiHash + "\""
-         minSdkVersion 23
++        minSdkVersion 24
          targetSdkVersion 36
  
+         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 diff --git a/TMessagesProj/config/release/AndroidManifest_standalone.xml b/TMessagesProj/config/release/AndroidManifest_standalone.xml
-index 53e0fa7..d43c1d1 100644
+index 53e0fa790c74e8f13cb7e20ccc5f3e30f0a6c8c7..d43c1d1d5524f27dd6beb8b66f7b0ee8c480fc87 100644
 --- a/TMessagesProj/config/release/AndroidManifest_standalone.xml
 +++ b/TMessagesProj/config/release/AndroidManifest_standalone.xml
 @@ -34,22 +34,22 @@
@@ -108,9 +118,24 @@ index 53e0fa7..d43c1d1 100644
              android:exported="true"
              tools:node="replace">
  
+diff --git a/TMessagesProj/src/main/AndroidManifest.xml b/TMessagesProj/src/main/AndroidManifest.xml
+index 99f64adbf76f4501355e463489df4963ce8bd55b..1a124aaa2cdd0683a6aac23aceeac5ca2758589d 100644
+--- a/TMessagesProj/src/main/AndroidManifest.xml
++++ b/TMessagesProj/src/main/AndroidManifest.xml
+@@ -111,6 +111,10 @@
+     >
+         <!-- usesCleartextTraffic for browser supporting opening http:// links -->
+ 
++        <service android:name="com.wireguard.android.backend.GoBackend$VpnService">
++            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false" />
++        </service>
++
+         <activity-alias
+             android:enabled="true"
+             android:name="org.telegram.messenger.DefaultIcon"
 diff --git a/TMessagesProj/src/main/assets/arigram.attheme b/TMessagesProj/src/main/assets/arigram.attheme
 new file mode 100644
-index 0000000..af99c23
+index 0000000000000000000000000000000000000000..af99c239e4dc5a405d14064b71a5eeafb7fe767f
 --- /dev/null
 +++ b/TMessagesProj/src/main/assets/arigram.attheme
 @@ -0,0 +1,549 @@
@@ -663,8 +688,239 @@ index 0000000..af99c23
 +chat_msgIvButtonDefaultInlineIn=#19298acf
 +chat_msgIvButtonDefaultInlineInPressed=#28298acf
 +wallet_out_commentBorder=-11515551
+diff --git a/TMessagesProj/src/main/assets/licenses/wireguard-android.txt b/TMessagesProj/src/main/assets/licenses/wireguard-android.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..d645695673349e3947e8e5ae42332d0ac3164cd7
+--- /dev/null
++++ b/TMessagesProj/src/main/assets/licenses/wireguard-android.txt
+@@ -0,0 +1,202 @@
++
++                                 Apache License
++                           Version 2.0, January 2004
++                        http://www.apache.org/licenses/
++
++   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
++
++   1. Definitions.
++
++      "License" shall mean the terms and conditions for use, reproduction,
++      and distribution as defined by Sections 1 through 9 of this document.
++
++      "Licensor" shall mean the copyright owner or entity authorized by
++      the copyright owner that is granting the License.
++
++      "Legal Entity" shall mean the union of the acting entity and all
++      other entities that control, are controlled by, or are under common
++      control with that entity. For the purposes of this definition,
++      "control" means (i) the power, direct or indirect, to cause the
++      direction or management of such entity, whether by contract or
++      otherwise, or (ii) ownership of fifty percent (50%) or more of the
++      outstanding shares, or (iii) beneficial ownership of such entity.
++
++      "You" (or "Your") shall mean an individual or Legal Entity
++      exercising permissions granted by this License.
++
++      "Source" form shall mean the preferred form for making modifications,
++      including but not limited to software source code, documentation
++      source, and configuration files.
++
++      "Object" form shall mean any form resulting from mechanical
++      transformation or translation of a Source form, including but
++      not limited to compiled object code, generated documentation,
++      and conversions to other media types.
++
++      "Work" shall mean the work of authorship, whether in Source or
++      Object form, made available under the License, as indicated by a
++      copyright notice that is included in or attached to the work
++      (an example is provided in the Appendix below).
++
++      "Derivative Works" shall mean any work, whether in Source or Object
++      form, that is based on (or derived from) the Work and for which the
++      editorial revisions, annotations, elaborations, or other modifications
++      represent, as a whole, an original work of authorship. For the purposes
++      of this License, Derivative Works shall not include works that remain
++      separable from, or merely link (or bind by name) to the interfaces of,
++      the Work and Derivative Works thereof.
++
++      "Contribution" shall mean any work of authorship, including
++      the original version of the Work and any modifications or additions
++      to that Work or Derivative Works thereof, that is intentionally
++      submitted to Licensor for inclusion in the Work by the copyright owner
++      or by an individual or Legal Entity authorized to submit on behalf of
++      the copyright owner. For the purposes of this definition, "submitted"
++      means any form of electronic, verbal, or written communication sent
++      to the Licensor or its representatives, including but not limited to
++      communication on electronic mailing lists, source code control systems,
++      and issue tracking systems that are managed by, or on behalf of, the
++      Licensor for the purpose of discussing and improving the Work, but
++      excluding communication that is conspicuously marked or otherwise
++      designated in writing by the copyright owner as "Not a Contribution."
++
++      "Contributor" shall mean Licensor and any individual or Legal Entity
++      on behalf of whom a Contribution has been received by Licensor and
++      subsequently incorporated within the Work.
++
++   2. Grant of Copyright License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      copyright license to reproduce, prepare Derivative Works of,
++      publicly display, publicly perform, sublicense, and distribute the
++      Work and such Derivative Works in Source or Object form.
++
++   3. Grant of Patent License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      (except as stated in this section) patent license to make, have made,
++      use, offer to sell, sell, import, and otherwise transfer the Work,
++      where such license applies only to those patent claims licensable
++      by such Contributor that are necessarily infringed by their
++      Contribution(s) alone or by combination of their Contribution(s)
++      with the Work to which such Contribution(s) was submitted. If You
++      institute patent litigation against any entity (including a
++      cross-claim or counterclaim in a lawsuit) alleging that the Work
++      or a Contribution incorporated within the Work constitutes direct
++      or contributory patent infringement, then any patent licenses
++      granted to You under this License for that Work shall terminate
++      as of the date such litigation is filed.
++
++   4. Redistribution. You may reproduce and distribute copies of the
++      Work or Derivative Works thereof in any medium, with or without
++      modifications, and in Source or Object form, provided that You
++      meet the following conditions:
++
++      (a) You must give any other recipients of the Work or
++          Derivative Works a copy of this License; and
++
++      (b) You must cause any modified files to carry prominent notices
++          stating that You changed the files; and
++
++      (c) You must retain, in the Source form of any Derivative Works
++          that You distribute, all copyright, patent, trademark, and
++          attribution notices from the Source form of the Work,
++          excluding those notices that do not pertain to any part of
++          the Derivative Works; and
++
++      (d) If the Work includes a "NOTICE" text file as part of its
++          distribution, then any Derivative Works that You distribute must
++          include a readable copy of the attribution notices contained
++          within such NOTICE file, excluding those notices that do not
++          pertain to any part of the Derivative Works, in at least one
++          of the following places: within a NOTICE text file distributed
++          as part of the Derivative Works; within the Source form or
++          documentation, if provided along with the Derivative Works; or,
++          within a display generated by the Derivative Works, if and
++          wherever such third-party notices normally appear. The contents
++          of the NOTICE file are for informational purposes only and
++          do not modify the License. You may add Your own attribution
++          notices within Derivative Works that You distribute, alongside
++          or as an addendum to the NOTICE text from the Work, provided
++          that such additional attribution notices cannot be construed
++          as modifying the License.
++
++      You may add Your own copyright statement to Your modifications and
++      may provide additional or different license terms and conditions
++      for use, reproduction, or distribution of Your modifications, or
++      for any such Derivative Works as a whole, provided Your use,
++      reproduction, and distribution of the Work otherwise complies with
++      the conditions stated in this License.
++
++   5. Submission of Contributions. Unless You explicitly state otherwise,
++      any Contribution intentionally submitted for inclusion in the Work
++      by You to the Licensor shall be under the terms and conditions of
++      this License, without any additional terms or conditions.
++      Notwithstanding the above, nothing herein shall supersede or modify
++      the terms of any separate license agreement you may have executed
++      with Licensor regarding such Contributions.
++
++   6. Trademarks. This License does not grant permission to use the trade
++      names, trademarks, service marks, or product names of the Licensor,
++      except as required for reasonable and customary use in describing the
++      origin of the Work and reproducing the content of the NOTICE file.
++
++   7. Disclaimer of Warranty. Unless required by applicable law or
++      agreed to in writing, Licensor provides the Work (and each
++      Contributor provides its Contributions) on an "AS IS" BASIS,
++      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
++      implied, including, without limitation, any warranties or conditions
++      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
++      PARTICULAR PURPOSE. You are solely responsible for determining the
++      appropriateness of using or redistributing the Work and assume any
++      risks associated with Your exercise of permissions under this License.
++
++   8. Limitation of Liability. In no event and under no legal theory,
++      whether in tort (including negligence), contract, or otherwise,
++      unless required by applicable law (such as deliberate and grossly
++      negligent acts) or agreed to in writing, shall any Contributor be
++      liable to You for damages, including any direct, indirect, special,
++      incidental, or consequential damages of any character arising as a
++      result of this License or out of the use or inability to use the
++      Work (including but not limited to damages for loss of goodwill,
++      work stoppage, computer failure or malfunction, or any and all
++      other commercial damages or losses), even if such Contributor
++      has been advised of the possibility of such damages.
++
++   9. Accepting Warranty or Additional Liability. While redistributing
++      the Work or Derivative Works thereof, You may choose to offer,
++      and charge a fee for, acceptance of support, warranty, indemnity,
++      or other liability obligations and/or rights consistent with this
++      License. However, in accepting such obligations, You may act only
++      on Your own behalf and on Your sole responsibility, not on behalf
++      of any other Contributor, and only if You agree to indemnify,
++      defend, and hold each Contributor harmless for any liability
++      incurred by, or claims asserted against, such Contributor by reason
++      of your accepting any such warranty or additional liability.
++
++   END OF TERMS AND CONDITIONS
++
++   APPENDIX: How to apply the Apache License to your work.
++
++      To apply the Apache License to your work, attach the following
++      boilerplate notice, with the fields enclosed by brackets "[]"
++      replaced with your own identifying information. (Don't include
++      the brackets!)  The text should be enclosed in the appropriate
++      comment syntax for the file format. We also recommend that a
++      file or class name and description of purpose be included on the
++      same "printed page" as the copyright notice for easier
++      identification within third-party archives.
++
++   Copyright [yyyy] [name of copyright owner]
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++   you may not use this file except in compliance with the License.
++   You may obtain a copy of the License at
++
++       http://www.apache.org/licenses/LICENSE-2.0
++
++   Unless required by applicable law or agreed to in writing, software
++   distributed under the License is distributed on an "AS IS" BASIS,
++   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++   See the License for the specific language governing permissions and
++   limitations under the License.
+diff --git a/TMessagesProj/src/main/assets/licenses/wireguard-go.txt b/TMessagesProj/src/main/assets/licenses/wireguard-go.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..f85e365de02a257e41b27305e74277428218ff96
+--- /dev/null
++++ b/TMessagesProj/src/main/assets/licenses/wireguard-go.txt
+@@ -0,0 +1,17 @@
++Permission is hereby granted, free of charge, to any person obtaining a copy of
++this software and associated documentation files (the "Software"), to deal in
++the Software without restriction, including without limitation the rights to
++use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
++of the Software, and to permit persons to whom the Software is furnished to do
++so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java b/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-index ca82181..c1326b0 100644
+index ca821813f7de19064ee4510e61ed438d1566b5b4..c1326b0f4be896ccac5f0abd8f4a939bc3daafda 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
 @@ -22,18 +22,18 @@ public class BuildVars {
@@ -701,7 +957,7 @@ index ca82181..c1326b0 100644
  
      public static boolean SUPPORTS_FPNV = true;
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
-index d63cdf5..1151c84 100644
+index d63cdf50c186e9f0eb29f1579b87118f54047d5c..1151c84dfba19081b9bd507133b473e685526458 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
 @@ -14,6 +14,7 @@ import androidx.collection.LongSparseArray;
@@ -724,7 +980,7 @@ index d63cdf5..1151c84 100644
                      hasServices = false;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java
 new file mode 100644
-index 0000000..a4a5e66
+index 0000000000000000000000000000000000000000..a4a5e664ac80722fba658744950a21197197fcd1
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java
 @@ -0,0 +1,92 @@
@@ -820,8 +1076,663 @@ index 0000000..a4a5e66
 +                .show();
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9fb589d52a91be58c1ded17cf02783168bed0ac5
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+@@ -0,0 +1,88 @@
++package org.telegram.ui;
++
++import static org.telegram.messenger.AndroidUtilities.dp;
++import static org.telegram.messenger.LocaleController.getString;
++
++import android.content.Context;
++import android.text.InputType;
++import android.view.View;
++import android.widget.EditText;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++
++import org.telegram.messenger.R;
++import org.telegram.ui.ActionBar.ActionBar;
++import org.telegram.ui.ActionBar.BaseFragment;
++import org.telegram.ui.ActionBar.Theme;
++import org.telegram.ui.Cells.TextInfoPrivacyCell;
++import org.telegram.ui.Cells.TextSettingsCell;
++
++final class AriGuardActivity extends BaseFragment {
++    @Override
++    public View createView(Context context) {
++        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
++        actionBar.setTitle(getString(R.string.arigram_guard));
++        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
++            @Override
++            public void onItemClick(int id) {
++                if (id == -1) {
++                    finishFragment();
++                }
++            }
++        });
++
++        ScrollView scroll = new ScrollView(context);
++        scroll.setFillViewport(true);
++        scroll.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
++        LinearLayout rows = new LinearLayout(context);
++        rows.setOrientation(LinearLayout.VERTICAL);
++        scroll.addView(rows);
++        TextInfoPrivacyCell intro = new TextInfoPrivacyCell(context, getResourceProvider());
++        intro.setText(getString(R.string.arigram_guard_help));
++        rows.addView(intro);
++
++        EditText link = new EditText(context);
++        link.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
++        link.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
++        link.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        link.setPadding(dp(20), dp(12), dp(20), dp(12));
++        link.setHint(R.string.arigram_guard_url);
++        link.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
++        link.setSingleLine(true);
++        rows.addView(link);
++
++        TextInfoPrivacyCell result = new TextInfoPrivacyCell(context, getResourceProvider());
++        TextSettingsCell inspect = new TextSettingsCell(context, getResourceProvider());
++        inspect.setText(getString(R.string.arigram_guard_inspect), true);
++        inspect.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        inspect.setOnClickListener(view -> {
++            AriGuardLink.Result inspected = AriGuardLink.inspect(link.getText().toString());
++            StringBuilder message = new StringBuilder(inspected.host);
++            for (AriGuardLink.Warning warning : inspected.warnings) {
++                if (message.length() > 0) {
++                    message.append('\n');
++                }
++                message.append(getString(warningLabel(warning)));
++            }
++            if (inspected.warnings.isEmpty()) {
++                message.append('\n').append(getString(R.string.arigram_guard_no_signal));
++            }
++            result.setText(message);
++        });
++        rows.addView(inspect);
++        rows.addView(result);
++        fragmentView = scroll;
++        return fragmentView;
++    }
++
++    private int warningLabel(AriGuardLink.Warning warning) {
++        switch (warning) {
++            case HTTP: return R.string.arigram_guard_http;
++            case USER_INFO: return R.string.arigram_guard_user_info;
++            case IP_ADDRESS: return R.string.arigram_guard_ip;
++            case INTERNATIONAL_DOMAIN: return R.string.arigram_guard_idn;
++            case SINGLE_LABEL: return R.string.arigram_guard_single_label;
++            default: return R.string.arigram_guard_invalid;
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardLink.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardLink.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..f39d17445ff36c2fd82265a80365c7f5be93e371
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardLink.java
+@@ -0,0 +1,69 @@
++package org.telegram.ui;
++
++import java.net.URI;
++import java.net.URISyntaxException;
++import java.util.EnumSet;
++import java.util.Locale;
++import java.util.regex.Pattern;
++
++final class AriGuardLink {
++    private static final Pattern IPV4 = Pattern.compile("[0-9]+(?:\\.[0-9]+){3}");
++
++    enum Warning {
++        INVALID, HTTP, USER_INFO, IP_ADDRESS, INTERNATIONAL_DOMAIN, SINGLE_LABEL
++    }
++
++    static final class Result {
++        final String host;
++        final EnumSet<Warning> warnings;
++
++        Result(String host, EnumSet<Warning> warnings) {
++            this.host = host;
++            this.warnings = warnings;
++        }
++    }
++
++    private AriGuardLink() {
++    }
++
++    static Result inspect(String value) {
++        String input = value.trim();
++        if (input.isEmpty() || input.length() > 2048 || input.indexOf('\\') >= 0
++                || input.codePoints().anyMatch(code -> Character.isISOControl(code)
++                        || Character.getType(code) == Character.FORMAT)) {
++            return invalid();
++        }
++        try {
++            URI uri = new URI(input.contains("://") ? input : "https://" + input);
++            String scheme = uri.getScheme();
++            String host = uri.getHost();
++            if (host == null || uri.getPort() > 65535
++                    || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
++                return invalid();
++            }
++            host = host.toLowerCase(Locale.ROOT);
++            EnumSet<Warning> warnings = EnumSet.noneOf(Warning.class);
++            if ("http".equalsIgnoreCase(scheme)) {
++                warnings.add(Warning.HTTP);
++            }
++            if (uri.getRawUserInfo() != null) {
++                warnings.add(Warning.USER_INFO);
++            }
++            if (host.startsWith("[") || IPV4.matcher(host).matches()) {
++                warnings.add(Warning.IP_ADDRESS);
++            } else if (host.indexOf('.') < 0) {
++                warnings.add(Warning.SINGLE_LABEL);
++            }
++            if (host.startsWith("xn--") || host.contains(".xn--")) {
++                warnings.add(Warning.INTERNATIONAL_DOMAIN);
++            }
++            return new Result(host, warnings);
++        } catch (URISyntaxException ignored) {
++            return invalid();
++        }
++    }
++
++    private static Result invalid() {
++        return new Result("", EnumSet.of(Warning.INVALID));
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9afc6759a4715f884a0e1f07bd627bd93c975143
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java
+@@ -0,0 +1,115 @@
++package org.telegram.ui;
++
++import static org.telegram.messenger.LocaleController.getString;
++
++import android.Manifest;
++import android.content.ActivityNotFoundException;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.PackageManager;
++import android.net.ConnectivityManager;
++import android.net.NetworkCapabilities;
++import android.net.Uri;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.view.View;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++import android.widget.Toast;
++
++import org.telegram.messenger.R;
++import org.telegram.messenger.SharedConfig;
++import org.telegram.ui.ActionBar.ActionBar;
++import org.telegram.ui.ActionBar.BaseFragment;
++import org.telegram.ui.ActionBar.Theme;
++import org.telegram.ui.Cells.TextInfoPrivacyCell;
++import org.telegram.ui.Cells.TextSettingsCell;
++
++final class AriPrivacyActivity extends BaseFragment {
++    private TextInfoPrivacyCell status;
++
++    @Override
++    public View createView(Context context) {
++        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
++        actionBar.setTitle(getString(R.string.arigram_privacy));
++        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
++            @Override
++            public void onItemClick(int id) {
++                if (id == -1) {
++                    finishFragment();
++                }
++            }
++        });
++
++        ScrollView scroll = new ScrollView(context);
++        scroll.setFillViewport(true);
++        scroll.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
++        LinearLayout rows = new LinearLayout(context);
++        rows.setOrientation(LinearLayout.VERTICAL);
++        scroll.addView(rows);
++        status = new TextInfoPrivacyCell(context, getResourceProvider());
++        rows.addView(status);
++        addRow(rows, R.string.arigram_privacy_permissions, () -> {
++            try {
++                context.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
++                        Uri.fromParts("package", context.getPackageName(), null)));
++            } catch (ActivityNotFoundException | SecurityException error) {
++                Toast.makeText(context, R.string.arigram_privacy_permissions_unavailable, Toast.LENGTH_SHORT).show();
++            }
++        });
++        addRow(rows, R.string.SettingsPrivacySecurity, () -> presentAccountFragment(new PrivacySettingsActivity()));
++        addRow(rows, R.string.SettingsDevices, () -> presentAccountFragment(new SessionsActivity(0)));
++        addRow(rows, R.string.SettingsNotifications, () -> presentAccountFragment(new NotificationsSettingsActivity()));
++        addRow(rows, R.string.arigram_vpn, () -> presentFragment(new AriVpnActivity()));
++        TextInfoPrivacyCell storage = new TextInfoPrivacyCell(context, getResourceProvider());
++        storage.setText(getString(R.string.arigram_privacy_storage));
++        rows.addView(storage);
++        fragmentView = scroll;
++        refreshStatus();
++        return fragmentView;
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        refreshStatus();
++    }
++
++    private void refreshStatus() {
++        if (status == null) {
++            return;
++        }
++        Context context = status.getContext();
++        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
++        NetworkCapabilities network = manager == null ? null : manager.getNetworkCapabilities(manager.getActiveNetwork());
++        boolean vpn = network != null && network.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
++        String permissionStatus = TextUtils.join("\n", new String[]{
++                describePermission(context, R.string.arigram_privacy_camera, Manifest.permission.CAMERA),
++                describePermission(context, R.string.arigram_privacy_microphone, Manifest.permission.RECORD_AUDIO),
++                describePermission(context, R.string.arigram_privacy_contacts, Manifest.permission.READ_CONTACTS),
++                describePermission(context, R.string.arigram_privacy_location, Manifest.permission.ACCESS_COARSE_LOCATION)});
++        status.setText(TextUtils.join("\n", new String[]{
++                getString(vpn ? R.string.arigram_vpn_on : R.string.arigram_vpn_off),
++                getString(SharedConfig.passcodeHash.isEmpty()
++                        ? R.string.arigram_privacy_pin_off : R.string.arigram_privacy_pin_on),
++                permissionStatus}));
++    }
++
++    private String describePermission(Context context, int label, String permission) {
++        return getString(label) + " · " + getString(context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
++                ? R.string.arigram_privacy_granted : R.string.arigram_privacy_denied);
++    }
++
++    private void presentAccountFragment(BaseFragment fragment) {
++        fragment.setCurrentAccount(currentAccount);
++        presentFragment(fragment);
++    }
++
++    private void addRow(LinearLayout rows, int title, Runnable action) {
++        TextSettingsCell row = new TextSettingsCell(rows.getContext(), getResourceProvider());
++        row.setText(getString(title), true);
++        row.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        row.setOnClickListener(view -> action.run());
++        rows.addView(row);
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..2528839d64d671d024f4760abb6992e12ab32446
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java
+@@ -0,0 +1,288 @@
++package org.telegram.ui;
++
++import static org.telegram.messenger.LocaleController.getString;
++
++import android.app.Activity;
++import android.content.Context;
++import android.content.Intent;
++import android.net.Uri;
++import android.net.VpnService;
++import android.view.View;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++
++import com.wireguard.android.backend.GoBackend;
++import com.wireguard.android.backend.Tunnel;
++import com.wireguard.config.Config;
++
++import org.telegram.messenger.AndroidUtilities;
++import org.telegram.messenger.R;
++import org.telegram.ui.ActionBar.ActionBar;
++import org.telegram.ui.ActionBar.BaseFragment;
++import org.telegram.ui.ActionBar.Theme;
++import org.telegram.ui.Cells.TextCheckCell;
++import org.telegram.ui.Cells.TextInfoPrivacyCell;
++import org.telegram.ui.Cells.TextSettingsCell;
++
++import java.io.IOException;
++import java.io.InputStream;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++
++final class AriVpnActivity extends BaseFragment {
++    private static final int IMPORT_PROFILE = 3831;
++    private static final int VPN_PERMISSION = 3832;
++    private static Client client;
++
++    private final Runnable render = this::render;
++    private TextInfoPrivacyCell status;
++    private TextSettingsCell selectProfile;
++    private TextCheckCell scope;
++    private TextSettingsCell connection;
++    private TextSettingsCell forget;
++    private boolean awaitingPermission;
++
++    @Override
++    public View createView(Context context) {
++        if (client == null) {
++            client = new Client(context.getApplicationContext());
++        }
++        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
++        actionBar.setTitle(getString(R.string.arigram_vpn));
++        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
++            @Override
++            public void onItemClick(int id) {
++                if (id == -1) {
++                    finishFragment();
++                }
++            }
++        });
++
++        ScrollView scroll = new ScrollView(context);
++        scroll.setFillViewport(true);
++        scroll.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
++        LinearLayout rows = new LinearLayout(context);
++        rows.setOrientation(LinearLayout.VERTICAL);
++        scroll.addView(rows);
++        status = new TextInfoPrivacyCell(context);
++        rows.addView(status);
++        selectProfile = addRow(rows, R.string.arigram_vpn_import, () -> {
++            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
++                    .addCategory(Intent.CATEGORY_OPENABLE)
++                    .setType("*/*");
++            try {
++                startActivityForResult(picker, IMPORT_PROFILE);
++            } catch (RuntimeException error) {
++                client.fail(R.string.arigram_vpn_import_failed);
++            }
++        });
++        scope = new TextCheckCell(context, getResourceProvider());
++        scope.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        scope.setOnClickListener(view -> {
++            client.onlyAriGram = !client.onlyAriGram;
++            render();
++        });
++        rows.addView(scope);
++        connection = addRow(rows, R.string.arigram_vpn_connect, this::toggleConnection);
++        forget = addRow(rows, R.string.arigram_vpn_forget, () -> {
++            client.profile = null;
++            client.error = 0;
++            render();
++        });
++        TextInfoPrivacyCell help = new TextInfoPrivacyCell(context);
++        help.setText(getString(R.string.arigram_vpn_help));
++        rows.addView(help);
++        fragmentView = scroll;
++        render();
++        return fragmentView;
++    }
++
++    private TextSettingsCell addRow(LinearLayout rows, int title, Runnable action) {
++        TextSettingsCell row = new TextSettingsCell(rows.getContext(), getResourceProvider());
++        row.setText(getString(title), true);
++        row.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        row.setOnClickListener(view -> action.run());
++        rows.addView(row);
++        return row;
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        if (client != null) {
++            client.observer = render;
++            render();
++        }
++    }
++
++    @Override
++    public void onPause() {
++        if (client != null && client.observer == render) {
++            client.observer = null;
++        }
++        super.onPause();
++    }
++
++    private void render() {
++        if (status == null) {
++            return;
++        }
++        boolean active = client.up;
++        boolean loading = client.busy || awaitingPermission;
++        int message = client.error;
++        if (message == 0) {
++            message = loading ? R.string.arigram_vpn_working : active ? R.string.arigram_vpn_up
++                    : client.profile == null ? R.string.arigram_vpn_no_profile : R.string.arigram_vpn_ready;
++        }
++        status.setText(getString(message));
++        connection.setText(getString(active ? R.string.arigram_vpn_disconnect : R.string.arigram_vpn_connect), true);
++        scope.setTextAndCheck(getString(R.string.arigram_vpn_only_app), client.onlyAriGram, true);
++        setAvailable(selectProfile, !loading && !active);
++        setAvailable(scope, !loading && !active);
++        setAvailable(connection, !loading && (active || client.profile != null));
++        setAvailable(forget, !loading && !active && client.profile != null);
++    }
++
++    private void setAvailable(View view, boolean available) {
++        view.setEnabled(available);
++        view.setAlpha(available ? 1f : .45f);
++    }
++
++    private void toggleConnection() {
++        Activity activity = getParentActivity();
++        if (activity == null || client.busy || awaitingPermission) {
++            return;
++        }
++        if (client.up) {
++            client.setConnection(false);
++            return;
++        }
++        try {
++            Intent request = VpnService.prepare(activity);
++            if (request == null) {
++                client.setConnection(true);
++                return;
++            }
++            client.error = 0;
++            awaitingPermission = true;
++            render();
++            startActivityForResult(request, VPN_PERMISSION);
++        } catch (RuntimeException error) {
++            awaitingPermission = false;
++            client.fail(R.string.arigram_vpn_start_failed);
++        }
++    }
++
++    @Override
++    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
++        if (requestCode == IMPORT_PROFILE) {
++            Uri selected = data == null ? null : data.getData();
++            if (resultCode == Activity.RESULT_OK && selected != null) {
++                client.importProfile(selected);
++            }
++        } else if (requestCode == VPN_PERMISSION) {
++            awaitingPermission = false;
++            if (resultCode == Activity.RESULT_OK) {
++                client.setConnection(true);
++            } else {
++                client.fail(R.string.arigram_vpn_permission_denied);
++            }
++        } else {
++            super.onActivityResultFragment(requestCode, resultCode, data);
++        }
++    }
++
++    private static final class Client implements Tunnel {
++        private final Context context;
++        private final ExecutorService worker = Executors.newSingleThreadExecutor();
++        private GoBackend backend;
++        private Config profile;
++        private boolean up;
++        private boolean busy;
++        private boolean onlyAriGram = true;
++        private int error;
++        private Runnable observer;
++
++        Client(Context context) {
++            this.context = context;
++        }
++
++        @Override
++        public String getName() {
++            return "AriVPN";
++        }
++
++        @Override
++        public void onStateChange(State state) {
++            AndroidUtilities.runOnUIThread(() -> {
++                up = state == State.UP;
++                changed();
++            });
++        }
++
++        void importProfile(Uri uri) {
++            if (busy || up) {
++                return;
++            }
++            begin();
++            worker.execute(() -> {
++                try (InputStream input = context.getContentResolver().openInputStream(uri)) {
++                    if (input == null) {
++                        throw new IOException("Profile could not be opened");
++                    }
++                    Config imported = AriVpnProfile.read(input);
++                    AndroidUtilities.runOnUIThread(() -> {
++                        profile = imported;
++                        completed();
++                    });
++                } catch (Exception failure) {
++                    AndroidUtilities.runOnUIThread(() -> fail(R.string.arigram_vpn_import_failed));
++                }
++            });
++        }
++
++        void setConnection(boolean connect) {
++            if (busy || (connect && profile == null)) {
++                return;
++            }
++            Config selected = profile;
++            boolean appOnly = onlyAriGram;
++            begin();
++            worker.execute(() -> {
++                try {
++                    if (backend == null) {
++                        backend = new GoBackend(context);
++                    }
++                    Config routed = connect ? AriVpnProfile.route(selected, context.getPackageName(), appOnly) : null;
++                    backend.setState(this, connect ? State.UP : State.DOWN, routed);
++                    AndroidUtilities.runOnUIThread(this::completed);
++                } catch (Exception | LinkageError failure) {
++                    AndroidUtilities.runOnUIThread(() -> fail(connect
++                            ? R.string.arigram_vpn_start_failed : R.string.arigram_vpn_stop_failed));
++                }
++            });
++        }
++
++        void begin() {
++            busy = true;
++            error = 0;
++            changed();
++        }
++
++        void completed() {
++            busy = false;
++            changed();
++        }
++
++        void fail(int message) {
++            error = message;
++            completed();
++        }
++
++        private void changed() {
++            if (observer != null) {
++                observer.run();
++            }
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriVpnProfile.java b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnProfile.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..655e9c16d440f527ee8f8073aadf682a383a73dc
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnProfile.java
+@@ -0,0 +1,65 @@
++package org.telegram.ui;
++
++import com.wireguard.config.BadConfigException;
++import com.wireguard.config.Config;
++import com.wireguard.config.Interface;
++
++import java.io.ByteArrayInputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.util.Arrays;
++
++final class AriVpnProfile {
++    private static final int MAX_PROFILE_BYTES = 64 * 1024;
++
++    private AriVpnProfile() {
++    }
++
++    static Config read(InputStream input) throws IOException, BadConfigException {
++        byte[] bytes = new byte[MAX_PROFILE_BYTES + 1];
++        try {
++            int length = 0;
++            while (length < bytes.length) {
++                int count = input.read(bytes, length, bytes.length - length);
++                if (count < 0) {
++                    break;
++                }
++                length += count;
++            }
++            if (length > MAX_PROFILE_BYTES) {
++                throw new IOException("WireGuard profile exceeds the size limit");
++            }
++            Config profile = Config.parse(new ByteArrayInputStream(bytes, 0, length));
++            if (profile.getInterface().getAddresses().isEmpty()
++                    || profile.getPeers().stream().noneMatch(peer ->
++                            peer.getEndpoint().isPresent() && !peer.getAllowedIps().isEmpty())) {
++                throw new IOException("WireGuard client configuration is incomplete");
++            }
++            return profile;
++        } finally {
++            Arrays.fill(bytes, (byte) 0);
++        }
++    }
++
++    static Config route(Config profile, String packageName, boolean onlyAriGram) throws BadConfigException {
++        Interface source = profile.getInterface();
++        Interface.Builder builder = new Interface.Builder()
++                .setKeyPair(source.getKeyPair())
++                .addAddresses(source.getAddresses())
++                .addDnsServers(source.getDnsServers())
++                .addDnsSearchDomains(source.getDnsSearchDomains());
++        if (source.getListenPort().isPresent()) {
++            builder.setListenPort(source.getListenPort().get());
++        }
++        if (source.getMtu().isPresent()) {
++            builder.setMtu(source.getMtu().get());
++        }
++        if (onlyAriGram) {
++            builder.includeApplication(packageName);
++        }
++        return new Config.Builder()
++                .setInterface(builder.build())
++                .addPeers(profile.getPeers())
++                .build();
++    }
++}
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
-index 9f8f097..2790a3a 100644
+index 9f8f0977bb3a5744c92089d0da72cfa1f7120364..8468d5f30488b1b05a05199980a2fcaab0262ea8 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/IntroActivity.java
 @@ -34,9 +34,6 @@ import android.opengl.GLES20;
@@ -842,7 +1753,15 @@ index 9f8f097..2790a3a 100644
  import org.telegram.ui.ActionBar.ThemeDescription;
  import org.telegram.ui.Components.BottomPagesView;
  import org.telegram.ui.Components.LayoutHelper;
-@@ -113,7 +109,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+@@ -103,6 +99,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+     private ViewPager viewPager;
+     private BottomPagesView bottomPages;
+     private TextView switchLanguageTextView;
++    private TextView ariVpnView;
+     private GradientDrawable startMessagingButtonBackground;
+     private TextView startMessagingButton;
+     private FrameLayout frameLayout2;
+@@ -113,7 +110,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
      private int lastPage = 0;
      private boolean justCreated = false;
      private boolean startPressed = false;
@@ -850,7 +1769,7 @@ index 9f8f097..2790a3a 100644
      private CharSequence[] titles;
      private String[] messages;
      private int currentViewPagerPage;
-@@ -142,7 +137,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+@@ -142,7 +138,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                  LocaleController.getString(R.string.Page6Title)
          };
          messages = new String[]{
@@ -859,7 +1778,7 @@ index 9f8f097..2790a3a 100644
                  LocaleController.getString(R.string.Page2Message),
                  LocaleController.getString(R.string.Page3Message),
                  LocaleController.getString(R.string.Page5Message),
-@@ -154,12 +149,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+@@ -154,12 +150,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
  
      @Override
      public View createView(Context context) {
@@ -873,7 +1792,22 @@ index 9f8f097..2790a3a 100644
  
          actionBar.setAddToContainer(false);
  
-@@ -792,10 +782,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+@@ -423,6 +414,14 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+             LocaleController.getInstance().applyLanguage(localeInfo, true, false, currentAccount);
+         });
+ 
++        ariVpnView = new TextView(context);
++        ariVpnView.setText(LocaleController.getString(R.string.arigram_vpn));
++        ariVpnView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
++        ariVpnView.setGravity(Gravity.CENTER);
++        ariVpnView.setPadding(dp(16), 0, dp(16), 0);
++        ariVpnView.setOnClickListener(v -> presentFragment(new AriVpnActivity()));
++        frameContainerView.addView(ariVpnView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 48, Gravity.TOP | Gravity.LEFT, 4,
++                themeMargin + (AndroidUtilities.isTablet() ? 0 : AndroidUtilities.statusBarHeight / AndroidUtilities.density), 0, 0));
+         frameContainerView.addView(themeFrameLayout, LayoutHelper.createFrame(64, 64, Gravity.TOP | Gravity.RIGHT, 0, themeMargin, themeMargin, 0));
+ 
+         fragmentView = scrollView;
+@@ -792,10 +791,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
              loadTexture(R.drawable.intro_powerful_star, 18);
              loadTexture(R.drawable.intro_private_door, 19);
              loadTexture(R.drawable.intro_private_screw, 20);
@@ -886,15 +1820,18 @@ index 9f8f097..2790a3a 100644
                  int size = dp(ICON_HEIGHT_DP);
                  Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
                  Canvas c = new Canvas(bm);
-@@ -964,7 +954,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+@@ -964,9 +963,9 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
  
      private void updateColors(boolean fromTheme) {
          startMessagingButtonBackground.setColors(new int[]{getThemedColor(Theme.key_featuredStickers_addButton), getThemedColor(Theme.key_featuredStickers_addButton2)});
 -        logoDrawable.setColorFilter(Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultTitle), 0.9f), PorterDuff.Mode.MULTIPLY);
          fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
          switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
++        ariVpnView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
          startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
-@@ -1003,7 +992,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+         startMessagingButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), Color.TRANSPARENT, Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
+         darkThemeDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_addButton), PorterDuff.Mode.SRC_IN));
+@@ -1003,7 +1002,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
      };
  
      // last colors applied by onThemeColorsChanged(): avoids per-frame allocations
@@ -903,7 +1840,7 @@ index 9f8f097..2790a3a 100644
  
      @Override
      public void onThemeColorsChanged() {
-@@ -1018,11 +1007,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
+@@ -1018,15 +1017,13 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                  lastButtonColor2 = buttonColor2;
                  startMessagingButtonBackground.setColors(new int[]{buttonColor1, buttonColor2});
              }
@@ -915,8 +1852,15 @@ index 9f8f097..2790a3a 100644
              fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
              if (switchLanguageTextView != null) {
                  switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+             }
++            if (ariVpnView != null) {
++                ariVpnView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
++            }
+             if (startMessagingButton != null) {
+                 startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
+                 Theme.setSelectorDrawableColor(startMessagingButton.getBackground(), Theme.getColor(Theme.key_featuredStickers_addButtonPressed), true);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProxyListActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProxyListActivity.java
-index 271182c..de895d4 100644
+index 271182cc7dc0bbca48cd541b2c83ca79db7b9cdd..de895d4a3f00b0bbc388da6d556a62b7eb8ea3e0 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ProxyListActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ProxyListActivity.java
 @@ -388,6 +388,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
@@ -938,7 +1882,7 @@ index 271182c..de895d4 100644
              }
          });
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-index e2b917b..263951f 100644
+index e2b917be30918744a2c1c8a09c92cc60758419b9..33f8bb0ecd16c2ba54dc207ac036c7237387495e 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 @@ -278,6 +278,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
@@ -961,6 +1905,34 @@ index e2b917b..263951f 100644
          otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
  
          search = new ProfileActivity.SearchAdapter(this, context) {
+@@ -805,6 +811,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+         items.add(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)));
+         items.add(SettingCell.Factory.of(10, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));
+ 
++        items.add(UItem.asShadow(null));
++        items.add(UItem.asHeader(getString(R.string.arigram_app_name)));
++        items.add(SettingCell.Factory.of(28, 0xFF8955E8, 0xFF6238B5, R.drawable.settings_data, getString(R.string.arigram_vpn)));
++        items.add(SettingCell.Factory.of(29, 0xFF8955E8, 0xFF6238B5, R.drawable.settings_privacy, getString(R.string.arigram_privacy)));
++        items.add(SettingCell.Factory.of(30, 0xFF8955E8, 0xFF6238B5, R.drawable.msg_secret, getString(R.string.arigram_guard)));
+         items.add(UItem.asShadow(null));
+         if (!walletAbove && getMessagesController().config.walletAvailable.get()) {
+             final GramWallet wallet = GramWallet.getInstance(currentAccount);
+@@ -944,6 +955,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+             case 10:
+                 presentSettingFragment(new LanguageSelectActivity());
+                 break;
++            case 28:
++                presentSettingFragment(new AriVpnActivity());
++                break;
++            case 29:
++                presentSettingFragment(new AriPrivacyActivity());
++                break;
++            case 30:
++                presentSettingFragment(new AriGuardActivity());
++                break;
+ 
+             case 11:
+                 presentSettingFragment(new PremiumPreviewFragment("settings"));
 diff --git a/TMessagesProj/src/main/res/mipmap-xxxhdpi/arigram_launcher.webp b/TMessagesProj/src/main/res/mipmap-xxxhdpi/arigram_launcher.webp
 new file mode 100644
 index 0000000000000000000000000000000000000000..707a4edad2e3e440bb0bc8e5d9a44c5b2faf2514
@@ -1008,10 +1980,10 @@ HcmV?d00001
 
 diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
 new file mode 100644
-index 0000000..e8e49e5
+index 0000000000000000000000000000000000000000..3a3df417cf54e891809e8a476b73759c96796e86
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,56 @@
 +<resources>
 +    <string name="arigram_app_name">AriGram</string>
 +    <string name="arigram_network">Диагностика подключения</string>
@@ -1029,13 +2001,51 @@ index 0000000..e8e49e5
 +    <string name="arigram_vpn_settings">Открыть настройки VPN Android</string>
 +    <string name="arigram_vpn_unavailable">Настройки VPN недоступны на этом устройстве.</string>
 +    <string name="arigram_intro">Независимый клиент на базе Telegram API.</string>
++    <string name="arigram_vpn">AriVPN</string>
++    <string name="arigram_vpn_import">Импортировать профиль WireGuard</string>
++    <string name="arigram_vpn_forget">Забыть импортированный профиль</string>
++    <string name="arigram_vpn_only_app">Только AriGram</string>
++    <string name="arigram_vpn_connect">Подключить</string>
++    <string name="arigram_vpn_disconnect">Отключить</string>
++    <string name="arigram_vpn_working">Выполняется…</string>
++    <string name="arigram_vpn_no_profile">Выберите профиль WireGuard для сервера, которым вам разрешено пользоваться.</string>
++    <string name="arigram_vpn_ready">Профиль загружен. Можно подключаться.</string>
++    <string name="arigram_vpn_up">Интерфейс VPN запущен. Доступность сервера зависит от профиля и сети.</string>
++    <string name="arigram_vpn_import_failed">Не удалось прочитать файл как клиентский профиль WireGuard.</string>
++    <string name="arigram_vpn_permission_denied">Разрешение на VPN не предоставлено.</string>
++    <string name="arigram_vpn_start_failed">Не удалось запустить VPN. Проверьте профиль и подключение к сети.</string>
++    <string name="arigram_vpn_stop_failed">Не удалось остановить VPN. Проверьте настройки VPN в Android.</string>
++    <string name="arigram_vpn_help">AriGram держит импортированный профиль в памяти до завершения процесса. Чтобы применить маршруты профиля ко всем приложениям, выключите «Только AriGram».</string>
++    <string name="arigram_privacy">AriPrivacy</string>
++    <string name="arigram_privacy_permissions">Управлять разрешениями Android</string>
++    <string name="arigram_privacy_permissions_unavailable">Настройки приложения недоступны на этом устройстве.</string>
++    <string name="arigram_privacy_granted">Разрешено</string>
++    <string name="arigram_privacy_denied">Отключено</string>
++    <string name="arigram_privacy_camera">Камера</string>
++    <string name="arigram_privacy_microphone">Микрофон</string>
++    <string name="arigram_privacy_contacts">Контакты</string>
++    <string name="arigram_privacy_location">Местоположение</string>
++    <string name="arigram_privacy_pin_on">Код блокировки приложения включён</string>
++    <string name="arigram_privacy_pin_off">Код блокировки приложения выключен</string>
++    <string name="arigram_privacy_storage">AriGram хранит сессию Telegram, настройки и кэш медиа на этом устройстве. Telegram обрабатывает настройки аккаунта и облачные чаты. Импортированный профиль WireGuard находится в памяти.</string>
++    <string name="arigram_guard">AriGuard</string>
++    <string name="arigram_guard_help">Проверьте веб-адрес на устройстве. AriGuard анализирует его структуру без перехода на сайт.</string>
++    <string name="arigram_guard_url">Веб-адрес</string>
++    <string name="arigram_guard_inspect">Проверить ссылку</string>
++    <string name="arigram_guard_invalid">Адрес составлен неверно или содержит неподдерживаемые символы.</string>
++    <string name="arigram_guard_http">HTTP передаёт данные без шифрования.</string>
++    <string name="arigram_guard_user_info">Перед адресом сервера указаны данные пользователя.</string>
++    <string name="arigram_guard_ip">Вместо домена указан IP-адрес.</string>
++    <string name="arigram_guard_idn">Домен записан в Punycode. Сверьте его написание с отправителем.</string>
++    <string name="arigram_guard_single_label">Адрес сервера состоит из одной части. Проверьте полное имя домена.</string>
++    <string name="arigram_guard_no_signal">Структурных признаков риска нет. Проверьте отправителя и адрес сайта перед передачей данных.</string>
 +</resources>
 diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
 new file mode 100644
-index 0000000..a29822e
+index 0000000000000000000000000000000000000000..7fc949c475188b8a0f8aca31119d96514012c94c
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/values/arigram.xml
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,56 @@
 +<resources>
 +    <string name="arigram_app_name">AriGram</string>
 +    <string name="arigram_network">Connection diagnostics</string>
@@ -1053,12 +2063,89 @@ index 0000000..a29822e
 +    <string name="arigram_vpn_settings">Open Android VPN settings</string>
 +    <string name="arigram_vpn_unavailable">VPN settings are unavailable on this device.</string>
 +    <string name="arigram_intro">An independent client powered by the Telegram API.</string>
++    <string name="arigram_vpn">AriVPN</string>
++    <string name="arigram_vpn_import">Import WireGuard profile</string>
++    <string name="arigram_vpn_forget">Forget imported profile</string>
++    <string name="arigram_vpn_only_app">Tunnel only AriGram</string>
++    <string name="arigram_vpn_connect">Connect</string>
++    <string name="arigram_vpn_disconnect">Disconnect</string>
++    <string name="arigram_vpn_working">Working…</string>
++    <string name="arigram_vpn_no_profile">Choose a WireGuard profile from a server you have permission to use.</string>
++    <string name="arigram_vpn_ready">Profile loaded. You can connect now.</string>
++    <string name="arigram_vpn_up">VPN interface is running. Server reachability depends on your profile and network.</string>
++    <string name="arigram_vpn_import_failed">Could not read the file as a WireGuard client profile.</string>
++    <string name="arigram_vpn_permission_denied">VPN permission was not granted.</string>
++    <string name="arigram_vpn_start_failed">Could not start the VPN. Check the profile and your network.</string>
++    <string name="arigram_vpn_stop_failed">Could not stop the VPN. Check Android VPN settings.</string>
++    <string name="arigram_vpn_help">AriGram keeps the imported profile in memory while it is running. Turn off “Tunnel only AriGram” to use the profile routing for all apps.</string>
++    <string name="arigram_privacy">AriPrivacy</string>
++    <string name="arigram_privacy_permissions">Manage Android permissions</string>
++    <string name="arigram_privacy_permissions_unavailable">App settings are unavailable on this device.</string>
++    <string name="arigram_privacy_granted">Granted</string>
++    <string name="arigram_privacy_denied">Off</string>
++    <string name="arigram_privacy_camera">Camera</string>
++    <string name="arigram_privacy_microphone">Microphone</string>
++    <string name="arigram_privacy_contacts">Contacts</string>
++    <string name="arigram_privacy_location">Location</string>
++    <string name="arigram_privacy_pin_on">App passcode is on</string>
++    <string name="arigram_privacy_pin_off">App passcode is off</string>
++    <string name="arigram_privacy_storage">AriGram stores your Telegram session, settings and media cache on this device. Telegram handles account settings and cloud chats. The imported WireGuard profile is kept in memory.</string>
++    <string name="arigram_guard">AriGuard</string>
++    <string name="arigram_guard_help">Check a web address on this device. AriGuard examines its format without opening the site.</string>
++    <string name="arigram_guard_url">Web address</string>
++    <string name="arigram_guard_inspect">Check link</string>
++    <string name="arigram_guard_invalid">The address is malformed or contains unsupported characters.</string>
++    <string name="arigram_guard_http">HTTP does not encrypt the connection.</string>
++    <string name="arigram_guard_user_info">The address contains user information before the actual host.</string>
++    <string name="arigram_guard_ip">The address uses an IP literal instead of a domain.</string>
++    <string name="arigram_guard_idn">The domain uses Punycode. Check the spelling with the sender.</string>
++    <string name="arigram_guard_single_label">The host is a single label. Check the full domain.</string>
++    <string name="arigram_guard_no_signal">No structural warning found. Verify the sender and destination before sharing information.</string>
 +</resources>
+diff --git a/TMessagesProj_App/build.gradle b/TMessagesProj_App/build.gradle
+index daff2057a28fde0da17f06a19750431d410f8416..27b61d9dad2fae81f2196fc90d12c3f83bafa7b9 100644
+--- a/TMessagesProj_App/build.gradle
++++ b/TMessagesProj_App/build.gradle
+@@ -166,7 +166,7 @@ android {
+     }
+ 
+     defaultConfig {
+-        minSdkVersion 23
++        minSdkVersion 24
+         targetSdkVersion 36
+         versionName APP_VERSION_NAME
+         ndkVersion "27.2.12479018"
+diff --git a/TMessagesProj_AppHockeyApp/build.gradle b/TMessagesProj_AppHockeyApp/build.gradle
+index 4f34a3353a1075ac8f8828f72fa8c5f312fa3320..0b35363c586c65286f4b30d1ff808df4fe8f4a37 100644
+--- a/TMessagesProj_AppHockeyApp/build.gradle
++++ b/TMessagesProj_AppHockeyApp/build.gradle
+@@ -163,7 +163,7 @@ android {
+     }
+ 
+     defaultConfig {
+-        minSdkVersion 23
++        minSdkVersion 24
+         targetSdkVersion 36
+         versionName APP_VERSION_NAME
+         ndkVersion "27.2.12479018"
+diff --git a/TMessagesProj_AppHuawei/build.gradle b/TMessagesProj_AppHuawei/build.gradle
+index d9319f3e82a6896ad394eb956fb2b717d1c3e4b4..b90097763e7b1b122f642b3cc1bdf7668a35a001 100644
+--- a/TMessagesProj_AppHuawei/build.gradle
++++ b/TMessagesProj_AppHuawei/build.gradle
+@@ -143,7 +143,7 @@ android {
+     }
+ 
+     defaultConfig {
+-        minSdkVersion 23
++        minSdkVersion 24
+         targetSdkVersion 36
+         versionName APP_VERSION_NAME
+         ndkVersion "27.2.12479018"
 diff --git a/TMessagesProj_AppStandalone/build.gradle b/TMessagesProj_AppStandalone/build.gradle
-index 1551269..65e89db 100644
+index 1551269247fdf30a91b3a5fd7f16c77813a455b1..248107b64497c416c9890ddf5280b88a8a3b1949 100644
 --- a/TMessagesProj_AppStandalone/build.gradle
 +++ b/TMessagesProj_AppStandalone/build.gradle
-@@ -50,17 +50,17 @@ android {
+@@ -50,26 +50,28 @@ android {
  
      signingConfigs {
          debug {
@@ -1084,7 +2171,29 @@ index 1551269..65e89db 100644
          }
      }
  
-@@ -107,7 +107,11 @@ android {
+     packagingOptions {
+         jniLibs {
+             useLegacyPackaging = true
++            excludes += ['**/libwg-quick.so', '**/libwg.so']
+         }
+     }
+ 
++    def shrinkStandalone = providers.environmentVariable("ARIGRAM_ANDROID_SHRINK").orNull != "0"
+     buildTypes {
+         debug {
+             debuggable true
+@@ -87,8 +89,8 @@ android {
+             jniDebuggable false
+             signingConfig signingConfigs.release
+             applicationIdSuffix ".web"
+-            minifyEnabled true
+-            shrinkResources true
++            minifyEnabled shrinkStandalone
++            shrinkResources shrinkStandalone
+             multiDexEnabled true
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
+             ndk.debugSymbolLevel = 'FULL'
+@@ -107,7 +109,11 @@ android {
      productFlavors {
          afat {
              ndk {
@@ -1097,7 +2206,16 @@ index 1551269..65e89db 100644
              }
              ext {
                  abiVersionCode = 9
-@@ -163,4 +167,9 @@ android {
+@@ -135,7 +141,7 @@ android {
+     }
+ 
+     defaultConfig {
+-        minSdkVersion 23
++        minSdkVersion 24
+         targetSdkVersion 36
+         versionName APP_VERSION_NAME
+         ndkVersion "27.2.12479018"
+@@ -163,4 +169,9 @@ android {
      }
  }
  
@@ -1109,14 +2227,18 @@ index 1551269..65e89db 100644
 +    apply plugin: 'com.google.gms.google-services'
 +}
 diff --git a/gradle.properties b/gradle.properties
-index 17bb1dc..38ffd48 100644
+index 17bb1dca2c58cc29eef16dd4ec48c3ec17ac2d19..88f34de584a55b086e712a411afd49c2df60c747 100644
 --- a/gradle.properties
 +++ b/gradle.properties
-@@ -15,7 +15,7 @@
+@@ -13,9 +13,9 @@
+ # http://www.gradle.org/docs/current/userguide/multi_project_builds.html#sec:decoupled_projects
+ # org.gradle.parallel=true
  #Sat Mar 12 05:53:50 MSK 2016
- APP_VERSION_CODE=7303
- APP_VERSION_NAME=13.2.2
+-APP_VERSION_CODE=7303
+-APP_VERSION_NAME=13.2.2
 -APP_PACKAGE=org.telegram.messenger
++APP_VERSION_CODE=7304
++APP_VERSION_NAME=13.2.2-ari.1
 +APP_PACKAGE=app.arigram.messenger
  IS_PRIVATE=false
  RELEASE_KEY_PASSWORD=android

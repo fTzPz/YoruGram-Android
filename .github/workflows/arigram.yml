@@ -15,6 +15,21 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event_name == 'workflow_dispatch' && 'feature/android' || github.sha }}
       - run: bash checkout-upstream.sh upstream
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test WireGuard profile handling and offline link checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-36'
+          tunnel_version=$(sed -nE "s/.*com\.wireguard\.android:tunnel:([0-9.]+)'.*/\1/p" upstream/TMessagesProj/build.gradle)
+          test -n "$tunnel_version"
+          curl --fail --silent --show-error --location \
+            "https://repo.maven.apache.org/maven2/com/wireguard/android/tunnel/$tunnel_version/tunnel-$tunnel_version.aar" \
+            --output "$RUNNER_TEMP/tunnel.aar"
+          bash tests/run.sh upstream "$RUNNER_TEMP/tunnel.aar"
   debug-apk:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

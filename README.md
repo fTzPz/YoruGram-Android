@@ -21,6 +21,16 @@ bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug
 
 Для распространяемой сборки используйте `:TMessagesProj_AppStandalone:assembleAfatStandalone`. Передайте `ARIGRAM_ANDROID_KEYSTORE`, `ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD`, `ARIGRAM_ANDROID_RELEASE_KEY_ALIAS` и `ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD`. Храните резервную копию ключа подписи отдельно. Для выпуска APK только для ARM64 укажите `ARIGRAM_ANDROID_ARM64_ONLY=1`. При сборке для установки через системный установщик используйте задачу `assembleAfatStandalone` без параметров внедрения Android Studio. Новый ID создаёт отдельную установку. Сетевой вход и обновления подписок требуют проверки на устройстве.
 
+## Раздел AriGram
+
+- **AriVPN** доступен на экране приветствия и в настройках. Импортируйте файл клиентского профиля WireGuard с разрешённого сервера. Выберите область маршрутизации и подтвердите системное разрешение VPN. Профиль хранится в памяти процесса. Вариант с WireGuard требует Android 7.0 или новее.
+- **AriPrivacy** показывает состояние кода блокировки, VPN и основных разрешений. Из панели доступны настройки Android, приватности Telegram, уведомлений и список активных устройств.
+- **AriGuard** разбирает введённый веб-адрес локально. Он показывает целевой хост и структурные признаки риска. При запуске проверки сетевые запросы не выполняются.
+
+Для проверки кода с JDK 17 используйте `bash tests/run.sh upstream <путь_к_tunnel.aar>`. Понадобится Android SDK 36. Используйте `tunnel.aar` версии из `TMessagesProj/build.gradle`. Тесты разбирают профили и ссылки, проверяют маршруты и ограничения импорта.
+
+`ARIGRAM_ANDROID_SHRINK=0` позволяет собрать подписанный Standalone APK с ограниченной памятью, отключив минификацию и сокращение ресурсов. Параметр увеличивает размер APK.
+
 GitHub Actions проверяет патч на pull request. Для ручной тестовой сборки задайте секреты `ARIGRAM_TELEGRAM_API_ID` и `ARIGRAM_TELEGRAM_API_HASH` в окружении репозитория `native-build`. Если нужны уведомления FCM, добавьте `ARIGRAM_GOOGLE_SERVICES_JSON`. Запускайте сборку только с доверенной ветки.
 
 ## Интерфейс
