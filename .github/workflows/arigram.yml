@@ -33,21 +33,36 @@ jobs:
             "https://repo.maven.apache.org/maven2/com/wireguard/android/tunnel/$tunnel_version/tunnel-$tunnel_version.aar" \
             --output "$RUNNER_TEMP/tunnel.aar"
           bash tests/run.sh upstream "$RUNNER_TEMP/tunnel.aar"
-  debug-apk:
-    if: github.event_name == 'workflow_dispatch'
+  check-native-config:
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/android' && contains(github.event.head_commit.message, '[native-build]'))
     runs-on: ubuntu-latest
     environment: native-build
+    timeout-minutes: 5
     steps:
-      - name: Check registered Telegram application
+      - name: Check credentials and service configuration
         shell: bash
         env:
           ARIGRAM_TELEGRAM_API_ID: ${{ secrets.ARIGRAM_TELEGRAM_API_ID }}
           ARIGRAM_TELEGRAM_API_HASH: ${{ secrets.ARIGRAM_TELEGRAM_API_HASH }}
+          ARIGRAM_SERVICE_ORIGIN: ${{ vars.ARIGRAM_SERVICE_ORIGIN }}
         run: |
+          set -euo pipefail
           if [[ ! "$ARIGRAM_TELEGRAM_API_ID" =~ ^[1-9][0-9]{0,9}$ || ! "$ARIGRAM_TELEGRAM_API_HASH" =~ ^[[:xdigit:]]{32}$ ]]; then
-            echo 'Set AriGram Telegram API credentials in the native-build environment.'
+            echo '::error::Set the registered Telegram application ID and hash in native-build.'
             exit 1
           fi
+          if [[ -z "$ARIGRAM_SERVICE_ORIGIN" ]]; then
+            echo '::notice::ARIGRAM_SERVICE_ORIGIN is unset, so the app will show the service as unconfigured.'
+          elif [[ ! "$ARIGRAM_SERVICE_ORIGIN" =~ ^https://[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then
+            echo '::error::ARIGRAM_SERVICE_ORIGIN must be an HTTPS origin without a path or port.'
+            exit 1
+          fi
+  debug-apk:
+    needs: [verify-source, check-native-config]
+    runs-on: ubuntu-latest
+    environment: native-build
+    steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -67,6 +82,7 @@ jobs:
         env:
           ARIGRAM_TELEGRAM_API_ID: ${{ secrets.ARIGRAM_TELEGRAM_API_ID }}
           ARIGRAM_TELEGRAM_API_HASH: ${{ secrets.ARIGRAM_TELEGRAM_API_HASH }}
+          ARIGRAM_SERVICE_ORIGIN: ${{ vars.ARIGRAM_SERVICE_ORIGIN }}
           FIREBASE_CONFIG: ${{ secrets.ARIGRAM_GOOGLE_SERVICES_JSON }}
         run: |
           set -eu
@@ -80,6 +96,17 @@ jobs:
           export ARIGRAM_ANDROID_TEST_KEYSTORE="$RUNNER_TEMP/arigram-debug.keystore"
           keytool -genkeypair -keystore "$ARIGRAM_ANDROID_TEST_KEYSTORE" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AriGram Debug'
           bash gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug
+      - name: Verify the candidate APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=upstream/TMessagesProj_AppStandalone/build/intermediates/apk/afat/debug/app.apk
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$build_tools/apksigner" verify --print-certs "$apk"
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/arigram-badging.txt"
+          grep -q "^package: name='app.arigram.messenger.web'" "$RUNNER_TEMP/arigram-badging.txt"
+          unzip -Z1 "$apk" | awk '/^lib\/arm64-v8a\/[^/]+\.so$/ {found=1} END {exit !found}'
+          sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: AriGram-Android-debug

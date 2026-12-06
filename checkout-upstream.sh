@@ -16,6 +16,8 @@ git -C "$destination" -c core.autocrlf=false checkout --quiet --detach FETCH_HEA
 test "$(git -C "$destination" rev-parse HEAD)" = "${upstream[1]}"
 git -C "$destination" apply --check "$root/patches/arigram.patch"
 git -C "$destination" apply "$root/patches/arigram.patch"
+git -C "$destination" apply --check "$root/patches/account-tools.patch"
+git -C "$destination" apply "$root/patches/account-tools.patch"
 git -C "$destination" diff --check
 if [[ "${2:-}" == "--submodules" ]]; then
     git -C "$destination" submodule update --init --recursive
