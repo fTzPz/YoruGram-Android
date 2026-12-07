@@ -1080,7 +1080,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java b
 new file mode 100644
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,152 @@
 +package org.telegram.ui;
 +
 +import static org.telegram.messenger.AndroidUtilities.dp;
@@ -1154,8 +1154,70 @@ new file mode 100644
 +        });
 +        rows.addView(inspect);
 +        rows.addView(result);
++        TextInfoPrivacyCell messageIntro = new TextInfoPrivacyCell(context, getResourceProvider());
++        messageIntro.setText(getString(R.string.arigram_guard_message_help));
++        rows.addView(messageIntro);
++
++        EditText messageInput = new EditText(context);
++        messageInput.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
++        messageInput.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
++        messageInput.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        messageInput.setPadding(dp(20), dp(12), dp(20), dp(12));
++        messageInput.setHint(R.string.arigram_guard_message_hint);
++        messageInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
++        messageInput.setMinLines(3);
++        messageInput.setMaxLines(6);
++        messageInput.setFilters(new android.text.InputFilter[] { new android.text.InputFilter.LengthFilter(AriGuardMessage.MAX_LENGTH) });
++        messageInput.setSaveEnabled(false);
++        if (android.os.Build.VERSION.SDK_INT >= 26) {
++            messageInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
++        }
++        rows.addView(messageInput);
++
++        TextInfoPrivacyCell messageResult = new TextInfoPrivacyCell(context, getResourceProvider());
++        TextSettingsCell inspectMessage = new TextSettingsCell(context, getResourceProvider());
++        inspectMessage.setText(getString(R.string.arigram_guard_message_check), true);
++        inspectMessage.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        inspectMessage.setOnClickListener(view -> {
++            AriGuardMessage.Result checked = AriGuardMessage.inspect(messageInput.getText().toString());
++            if (checked.level == AriGuardMessage.Level.INVALID) {
++                messageResult.setText(getString(R.string.arigram_guard_message_invalid));
++                return;
++            }
++            int heading = checked.level == AriGuardMessage.Level.HIGH ? R.string.arigram_guard_message_high
++                    : checked.level == AriGuardMessage.Level.CAUTION ? R.string.arigram_guard_message_caution
++                    : R.string.arigram_guard_message_none;
++            StringBuilder output = new StringBuilder(getString(heading));
++            for (AriGuardMessage.Signal signal : checked.signals) {
++                output.append('\n').append(getString(messageLabel(signal)));
++            }
++            output.append('\n').append(getString(R.string.arigram_guard_message_disclaimer));
++            messageResult.setText(output);
++        });
++        rows.addView(inspectMessage);
++        rows.addView(messageResult);
++        TextSettingsCell clearMessage = new TextSettingsCell(context, getResourceProvider());
++        clearMessage.setText(getString(R.string.arigram_guard_message_clear), true);
++        clearMessage.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        clearMessage.setOnClickListener(view -> {
++            messageInput.setText("");
++            messageResult.setText("");
++        });
++        rows.addView(clearMessage);
 +        fragmentView = scroll;
 +        return fragmentView;
++    }
++
++    private int messageLabel(AriGuardMessage.Signal signal) {
++        switch (signal) {
++            case CREDENTIAL_REQUEST: return R.string.arigram_guard_message_credentials;
++            case GIVEAWAY_CLAIM: return R.string.arigram_guard_message_giveaway;
++            case PAYMENT_REQUEST: return R.string.arigram_guard_message_payment;
++            case URGENCY: return R.string.arigram_guard_message_urgency;
++            case EXECUTABLE_REQUEST: return R.string.arigram_guard_message_executable;
++            case QR_LOGIN: return R.string.arigram_guard_message_qr;
++            default: throw new IllegalArgumentException("Unknown guard signal");
++        }
 +    }
 +
 +    private int warningLabel(AriGuardLink.Warning warning) {
@@ -1264,6 +1326,80 @@ new file mode 100644
 +        return new Result("", EnumSet.of(Warning.INVALID));
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java
+new file mode 100644
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java
+@@ -0,0 +1,68 @@
++package org.telegram.ui;
++
++import java.text.Normalizer;
++import java.util.EnumSet;
++import java.util.Locale;
++import java.util.regex.Pattern;
++
++/** Offline, opt-in heuristics. Never reads chat history or transmits text. */
++final class AriGuardMessage {
++    static final int MAX_LENGTH = 4000;
++    enum Signal { CREDENTIAL_REQUEST, GIVEAWAY_CLAIM, PAYMENT_REQUEST, URGENCY, EXECUTABLE_REQUEST, QR_LOGIN }
++    enum Level { INVALID, NO_SIGNAL, CAUTION, HIGH }
++
++    static final class Result {
++        final Level level;
++        final EnumSet<Signal> signals;
++
++        Result(Level level, EnumSet<Signal> signals) {
++            this.level = level;
++            this.signals = signals;
++        }
++    }
++
++    private static final String WORD = "[\\p{L}\\p{N}_]";
++    private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL;
++    private static Pattern word(String expression) {
++        return Pattern.compile("(?<!" + WORD + ")(?:" + expression + ")(?!" + WORD + ")", FLAGS);
++    }
++
++    private static final Pattern CREDENTIAL = word(
++        "(?:send|share|enter|provide|tell me|пришли\\p{L}*|отправ\\p{L}*|введ\\p{L}*|сообщ\\p{L}*|назови)\\s+"
++        + "(?:(?:me|your|нам|мне|свой|ваш)\\s+){0,2}"
++        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+смс|подтверждения|входа)|(?:login|verification|2fa|sms)\\s+code|session token|токен\\s+сессии)");
++    private static final Pattern GIVEAWAY = word(
++        "mr\\.?\\s*beast|мистер\\s*бист|nitro|telegram\\s+premium|розыгрыш\\p{L}*|giveaway|приз\\p{L}*|reward|prize|выиграл\\p{L}*|you\\s+won");
++    private static final Pattern CLAIM = word("claim|redeem|забер\\p{L}*|получ\\p{L}*|активиру\\p{L}*|подтверд\\p{L}*");
++    private static final Pattern PAYMENT = word(
++        "pay\\s+(?:a\\s+)?(?:fee|tax|deposit)|upfront\\s+(?:fee|payment)|оплат\\p{L}*\\s+(?:комисси\\p{L}*|налог\\p{L}*|депозит\\p{L}*)|предоплат\\p{L}*");
++    private static final Pattern URGENCY = word("act\\s+now|limited\\s+time|last\\s+chance|срочно|немедленно|последний\\s+шанс|только\\s+сегодня");
++    private static final Pattern EXECUTABLE = Pattern.compile(
++        "(?<!" + WORD + ")(?:download|install|run|скача\\p{L}*|установ\\p{L}*|запусти\\p{L}*)(?!" + WORD + ").{0,80}\\.(?:exe|apk|msi|scr|bat|ps1)(?!" + WORD + ")", FLAGS);
++    private static final Pattern QR = Pattern.compile(
++        "(?<!" + WORD + ")(?:scan|сканиру\\p{L}*|отсканиру\\p{L}*).{0,35}(?<!"+WORD+")qr(?!" + WORD + ").{0,45}(?:login|sign\\s+in|вход\\p{L}*|авторизац\\p{L}*)", FLAGS);
++    private static final Pattern FORMAT = Pattern.compile("\\p{Cf}");
++
++    private AriGuardMessage() {}
++
++    static Result inspect(String value) {
++        EnumSet<Signal> signals = EnumSet.noneOf(Signal.class);
++        if (value == null || value.length() > MAX_LENGTH || value.trim().isEmpty()) {
++            return new Result(Level.INVALID, signals);
++        }
++        String text = FORMAT.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC)
++            .toLowerCase(Locale.ROOT)).replaceAll("");
++        if (text.trim().isEmpty()) {
++            return new Result(Level.INVALID, signals);
++        }
++        if (GIVEAWAY.matcher(text).find() && CLAIM.matcher(text).find()) signals.add(Signal.GIVEAWAY_CLAIM);
++        if (CREDENTIAL.matcher(text).find()) signals.add(Signal.CREDENTIAL_REQUEST);
++        if (PAYMENT.matcher(text).find()) signals.add(Signal.PAYMENT_REQUEST);
++        if (URGENCY.matcher(text).find()) signals.add(Signal.URGENCY);
++        if (EXECUTABLE.matcher(text).find()) signals.add(Signal.EXECUTABLE_REQUEST);
++        if (QR.matcher(text).find()) signals.add(Signal.QR_LOGIN);
++        boolean high = signals.size() >= 3 || signals.contains(Signal.CREDENTIAL_REQUEST)
++            || signals.contains(Signal.EXECUTABLE_REQUEST) || signals.contains(Signal.QR_LOGIN);
++        return new Result(high ? Level.HIGH : signals.isEmpty() ? Level.NO_SIGNAL : Level.CAUTION, signals);
++    }
++}
+
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java
 new file mode 100644
 index 0000000000000000000000000000000000000000..9afc6759a4715f884a0e1f07bd627bd93c975143
@@ -2001,7 +2137,7 @@ diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/sr
 new file mode 100644
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,72 @@
 +<resources>
 +    <string name="arigram_app_name">AriGram</string>
 +    <string name="arigram_network">Диагностика подключения</string>
@@ -2059,12 +2195,27 @@ new file mode 100644
 +    <string name="arigram_guard_port">Указан нестандартный порт. Уточните назначение адреса.</string>
 +    <string name="arigram_guard_shortener">Сокращённая ссылка скрывает конечный адрес. Запросите полный адрес у отправителя.</string>
 +    <string name="arigram_guard_no_signal">Структурных признаков риска нет. Проверьте отправителя и адрес сайта перед передачей данных.</string>
-+</resources>
++    <string name="arigram_guard_message_help">Проверка сообщения выполняется на устройстве. Вставьте только необходимый текст без паролей, кодов и личных данных.</string>
++    <string name="arigram_guard_message_hint">Подозрительное сообщение</string>
++    <string name="arigram_guard_message_check">Проверить сообщение</string>
++    <string name="arigram_guard_message_clear">Очистить сообщение и результат</string>
++    <string name="arigram_guard_message_invalid">Введите от 1 до 4000 символов.</string>
++    <string name="arigram_guard_message_high">Обнаружены серьёзные признаки риска.</string>
++    <string name="arigram_guard_message_caution">Обнаружены признаки, требующие внимания.</string>
++    <string name="arigram_guard_message_none">Известных признаков не обнаружено.</string>
++    <string name="arigram_guard_message_disclaimer">Это локальная эвристика, а не подтверждение безопасности или личности отправителя.</string>
++    <string name="arigram_guard_message_credentials">Запрос пароля, секретной фразы или кода входа.</string>
++    <string name="arigram_guard_message_giveaway">Розыгрыш с предложением забрать приз.</string>
++    <string name="arigram_guard_message_payment">Предложение внести предоплату или комиссию.</string>
++    <string name="arigram_guard_message_urgency">Попытка поторопить получателя.</string>
++    <string name="arigram_guard_message_executable">Предложение скачать или запустить исполняемый файл.</string>
++    <string name="arigram_guard_message_qr">Предложение авторизоваться через QR-код.</string>
+</resources>
 diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
 new file mode 100644
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/values/arigram.xml
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,72 @@
 +<resources>
 +    <string name="arigram_app_name">AriGram</string>
 +    <string name="arigram_network">Connection diagnostics</string>
@@ -2122,7 +2273,22 @@ new file mode 100644
 +    <string name="arigram_guard_port">The address uses a non-standard port. Verify its purpose.</string>
 +    <string name="arigram_guard_shortener">A shortened link hides its final destination. Ask the sender for the full address.</string>
 +    <string name="arigram_guard_no_signal">No structural warning found. Verify the sender and destination before sharing information.</string>
-+</resources>
++    <string name="arigram_guard_message_help">Message checking runs on this device. Paste only necessary text without passwords, codes or personal data.</string>
++    <string name="arigram_guard_message_hint">Suspicious message</string>
++    <string name="arigram_guard_message_check">Check message</string>
++    <string name="arigram_guard_message_clear">Clear message and result</string>
++    <string name="arigram_guard_message_invalid">Enter between 1 and 4000 characters.</string>
++    <string name="arigram_guard_message_high">Serious risk indicators found.</string>
++    <string name="arigram_guard_message_caution">Risk indicators require attention.</string>
++    <string name="arigram_guard_message_none">No known indicators found.</string>
++    <string name="arigram_guard_message_disclaimer">This is a local heuristic, not proof of safety or the sender identity.</string>
++    <string name="arigram_guard_message_credentials">Request for a password, recovery phrase or login code.</string>
++    <string name="arigram_guard_message_giveaway">Giveaway with a request to claim a prize.</string>
++    <string name="arigram_guard_message_payment">Request to pay an upfront fee.</string>
++    <string name="arigram_guard_message_urgency">Pressure to act urgently.</string>
++    <string name="arigram_guard_message_executable">Request to download or run an executable.</string>
++    <string name="arigram_guard_message_qr">Request to sign in using a QR code.</string>
+</resources>
 diff --git a/TMessagesProj_App/build.gradle b/TMessagesProj_App/build.gradle
 index daff2057a28fde0da17f06a19750431d410f8416..27b61d9dad2fae81f2196fc90d12c3f83bafa7b9 100644
 --- a/TMessagesProj_App/build.gradle
