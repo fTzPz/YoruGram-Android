@@ -20,7 +20,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'feature/android' || github.sha }}
       - run: bash checkout-upstream.sh upstream
       - uses: actions/setup-java@v4
         with:
@@ -42,7 +41,8 @@ jobs:
           bash tests/run.sh upstream "$RUNNER_TEMP/tunnel.aar"
   check-native-config:
     if: >-
-      github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/android' && (contains(github.event.head_commit.message, '[native-build]') || contains(github.event.head_commit.message, '[pilot-build]')))
+      github.ref == 'refs/heads/feature/android' && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (contains(github.event.head_commit.message, '[native-build]') || contains(github.event.head_commit.message, '[pilot-build]'))))
     runs-on: ubuntu-latest
     environment: native-build
     timeout-minutes: 5
@@ -86,7 +86,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'feature/android' || github.sha }}
       - uses: actions/cache@v4
         id: pilot-native-cache
         with:
@@ -117,7 +116,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends ccache
           fi
           bash checkout-upstream.sh upstream --submodules
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           cd upstream
           bash gradlew --no-daemon --max-workers=2 ':TMessagesProj:buildCMakeDebug[arm64-v8a][tmessages.49,twidget]'
           ccache -s
@@ -132,7 +131,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'feature/android' || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -142,7 +140,7 @@ jobs:
           packages: 'platform-tools'
       - run: bash checkout-upstream.sh upstream --submodules
       - name: Install Android components
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - name: Restore ARM64 compiler cache
         if: needs.compile-pilot-native.result == 'success'
         uses: actions/cache/restore@v4
@@ -202,7 +200,9 @@ jobs:
           else
             export ARIGRAM_ANDROID_TEST_KEYSTORE="$RUNNER_TEMP/arigram-debug.keystore"
             keytool -genkeypair -keystore "$ARIGRAM_ANDROID_TEST_KEYSTORE" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AriGram Debug'
-            bash gradlew --no-daemon --max-workers=2 :TMessagesProj_AppStandalone:assembleAfatDebug
+            bash gradlew --no-daemon --max-workers=1 \
+              '-Dorg.gradle.jvmargs=-Xmx3800m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8' \
+              :TMessagesProj_AppStandalone:assembleAfatDebug
           fi
       - name: Verify the candidate APK
         shell: bash
@@ -225,7 +225,19 @@ jobs:
           "$build_tools/apksigner" verify --print-certs "$apk"
           "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/arigram-badging.txt"
           grep -Fq "package: name='$expected_package'" "$RUNNER_TEMP/arigram-badging.txt"
-          unzip -Z1 "$apk" | awk '/^lib\/arm64-v8a\/[^/]+\.so$/ {found=1} END {exit !found}'
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/arigram-apk-entries.txt"
+          expected_abis=(arm64-v8a)
+          if [ "$ARIGRAM_BUILD_VARIANT" != pilot ]; then
+            expected_abis+=(armeabi-v7a)
+          fi
+          for abi in "${expected_abis[@]}"; do
+            for library in libtmessages.49.so libtwidget.so libwg-go.so; do
+              if ! grep -Fxq "lib/$abi/$library" "$RUNNER_TEMP/arigram-apk-entries.txt"; then
+                echo "::error::Missing $library for $abi in the APK."
+                exit 1
+              fi
+            done
+          done
           mkdir -p artifacts
           cp "$apk" "artifacts/AriGram-Android-$ARIGRAM_BUILD_VARIANT.apk"
           cd artifacts
