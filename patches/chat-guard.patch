@@ -1,0 +1,110 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+@@ -95,22 +95,8 @@
+         TextSettingsCell inspectMessage = new TextSettingsCell(context, getResourceProvider());
+         inspectMessage.setText(getString(R.string.arigram_guard_message_check), true);
+         inspectMessage.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+-        inspectMessage.setOnClickListener(view -> {
+-            AriGuardMessage.Result checked = AriGuardMessage.inspect(messageInput.getText().toString());
+-            if (checked.level == AriGuardMessage.Level.INVALID) {
+-                messageResult.setText(getString(R.string.arigram_guard_message_invalid));
+-                return;
+-            }
+-            int heading = checked.level == AriGuardMessage.Level.HIGH ? R.string.arigram_guard_message_high
+-                    : checked.level == AriGuardMessage.Level.CAUTION ? R.string.arigram_guard_message_caution
+-                    : R.string.arigram_guard_message_none;
+-            StringBuilder output = new StringBuilder(getString(heading));
+-            for (AriGuardMessage.Signal signal : checked.signals) {
+-                output.append('\n').append(getString(messageLabel(signal)));
+-            }
+-            output.append('\n').append(getString(R.string.arigram_guard_message_disclaimer));
+-            messageResult.setText(output);
+-        });
++        inspectMessage.setOnClickListener(view ->
++                messageResult.setText(describeMessage(messageInput.getText().toString())));
+         rows.addView(inspectMessage);
+         rows.addView(messageResult);
+         TextSettingsCell clearMessage = new TextSettingsCell(context, getResourceProvider());
+@@ -125,7 +111,22 @@
+         return fragmentView;
+     }
+ 
+-    private int messageLabel(AriGuardMessage.Signal signal) {
++    static CharSequence describeMessage(String text) {
++        AriGuardMessage.Result checked = AriGuardMessage.inspect(text);
++        if (checked.level == AriGuardMessage.Level.INVALID) {
++            return getString(R.string.arigram_guard_message_invalid);
++        }
++        int heading = checked.level == AriGuardMessage.Level.HIGH ? R.string.arigram_guard_message_high
++                : checked.level == AriGuardMessage.Level.CAUTION ? R.string.arigram_guard_message_caution
++                : R.string.arigram_guard_message_none;
++        StringBuilder output = new StringBuilder(getString(heading));
++        for (AriGuardMessage.Signal signal : checked.signals) {
++            output.append('\n').append(getString(messageLabel(signal)));
++        }
++        return output.append('\n').append(getString(R.string.arigram_guard_message_disclaimer));
++    }
++
++    private static int messageLabel(AriGuardMessage.Signal signal) {
+         switch (signal) {
+             case CREDENTIAL_REQUEST: return R.string.arigram_guard_message_credentials;
+             case GIVEAWAY_CLAIM: return R.string.arigram_guard_message_giveaway;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -1297,6 +1297,7 @@
+     public final static int OPTION_WELCOME_REVERT = 116;
+     public final static int OPTION_SEND_MONEY = 117;
+     public final static int OPTION_STOP_LIVE_LOCATION = 118;
++    private static final int OPTION_ARIGRAM_INSPECT_MESSAGE = 119;
+ 
+     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
+             NotificationCenter.messagesRead,
+@@ -34287,6 +34288,17 @@
+         MediaController.saveFile(path, getParentActivity(), messageObject.isVideo() ? 1 : 0, null, null);
+     }
+ 
++    private boolean canInspectAriGuardMessage(MessageObject message) {
++        if (currentEncryptedChat != null || message.type != MessageObject.TYPE_TEXT ||
++                message.isEphemeral() || message.isSponsored() || message.isPaidSuggestedPostProtected() ||
++                message.messageOwner == null || message.messageOwner.noforwards || isPeerNoForwards() ||
++                getDialogId() == UserObject.VERIFY) {
++            return false;
++        }
++        String text = message.messageOwner.message;
++        return !TextUtils.isEmpty(text) && text.length() <= AriGuardMessage.MAX_LENGTH;
++    }
++
+     private void processSelectedOption(int option) {
+         if (selectedObject == null || getParentActivity() == null) {
+             return;
+@@ -34398,6 +34410,16 @@
+                     return;
+                 }
+                 undoView.showWithAction(0, UndoView.ACTION_MESSAGE_COPIED, null);
++                break;
++            }
++            case OPTION_ARIGRAM_INSPECT_MESSAGE: {
++                if (canInspectAriGuardMessage(selectedObject)) {
++                    showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
++                            .setTitle(getString(R.string.arigram_guard))
++                            .setMessage(AriGuardActivity.describeMessage(selectedObject.messageOwner.message))
++                            .setPositiveButton(getString(R.string.OK), null)
++                            .create());
++                }
+                 break;
+             }
+             case OPTION_SAVE_TO_GALLERY: {
+@@ -46686,6 +46708,11 @@
+                     items.add(LocaleController.getString(R.string.Copy));
+                     options.add(OPTION_COPY);
+                     icons.add(R.drawable.msg_copy);
++                    if (canInspectAriGuardMessage(selectedObject)) {
++                        items.add(getString(R.string.arigram_guard_message_check));
++                        options.add(OPTION_ARIGRAM_INSPECT_MESSAGE);
++                        icons.add(R.drawable.msg_search);
++                    }
+                 }
+                 if (!isThreadChat() && chatMode != MODE_SCHEDULED && currentChat != null && primaryMessage != null && (currentChat.has_link || primaryMessage.hasReplies()) && currentChat.megagroup && primaryMessage.canViewThread()) {
+                     if (primaryMessage.hasReplies()) {
