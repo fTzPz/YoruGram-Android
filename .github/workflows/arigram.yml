@@ -200,7 +200,9 @@ jobs:
           else
             export ARIGRAM_ANDROID_TEST_KEYSTORE="$RUNNER_TEMP/arigram-debug.keystore"
             keytool -genkeypair -keystore "$ARIGRAM_ANDROID_TEST_KEYSTORE" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AriGram Debug'
-            bash gradlew --no-daemon --max-workers=2 :TMessagesProj_AppStandalone:assembleAfatDebug
+            bash gradlew --no-daemon --max-workers=1 \
+              '-Dorg.gradle.jvmargs=-Xmx3800m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8' \
+              :TMessagesProj_AppStandalone:assembleAfatDebug
           fi
       - name: Verify the candidate APK
         shell: bash
