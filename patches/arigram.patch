@@ -2137,7 +2137,7 @@ diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/sr
 new file mode 100644
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,73 @@
 +<resources>
 +    <string name="arigram_app_name">AriGram</string>
 +    <string name="arigram_network">Диагностика подключения</string>
@@ -2210,12 +2210,12 @@ new file mode 100644
 +    <string name="arigram_guard_message_urgency">Попытка поторопить получателя.</string>
 +    <string name="arigram_guard_message_executable">Предложение скачать или запустить исполняемый файл.</string>
 +    <string name="arigram_guard_message_qr">Предложение авторизоваться через QR-код.</string>
-</resources>
++</resources>
 diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
 new file mode 100644
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/values/arigram.xml
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,73 @@
 +<resources>
 +    <string name="arigram_app_name">AriGram</string>
 +    <string name="arigram_network">Connection diagnostics</string>
@@ -2288,7 +2288,7 @@ new file mode 100644
 +    <string name="arigram_guard_message_urgency">Pressure to act urgently.</string>
 +    <string name="arigram_guard_message_executable">Request to download or run an executable.</string>
 +    <string name="arigram_guard_message_qr">Request to sign in using a QR code.</string>
-</resources>
++</resources>
 diff --git a/TMessagesProj_App/build.gradle b/TMessagesProj_App/build.gradle
 index daff2057a28fde0da17f06a19750431d410f8416..27b61d9dad2fae81f2196fc90d12c3f83bafa7b9 100644
 --- a/TMessagesProj_App/build.gradle

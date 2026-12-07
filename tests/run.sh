@@ -8,6 +8,15 @@ fi
 
 test_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 client_sources="$1/TMessagesProj/src/main/java/org/telegram/ui"
+python3 - "$1/TMessagesProj/src/main/res" <<'PY'
+from pathlib import Path
+import sys
+from xml.etree import ElementTree
+
+resources = Path(sys.argv[1])
+for language in ("values", "values-ru"):
+    ElementTree.parse(resources / language / "arigram.xml")
+PY
 android_jar="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Set ANDROID_SDK_ROOT}}/platforms/android-36/android.jar"
 output=$(mktemp -d)
 trap 'rm -rf -- "$output"' EXIT
