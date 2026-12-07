@@ -1,0 +1,237 @@
+name: AriGram Android
+on:
+  pull_request:
+  push:
+    branches: [develop, 'feature/**']
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Android build type
+        required: true
+        default: debug
+        type: choice
+        options: [debug, pilot, standalone]
+permissions:
+  contents: read
+jobs:
+  verify-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'feature/android' || github.sha }}
+      - run: bash checkout-upstream.sh upstream
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: 'platform-tools'
+      - name: Test WireGuard profile handling and offline link checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-36'
+          tunnel_version=$(sed -nE "s/.*com\.wireguard\.android:tunnel:([0-9.]+)'.*/\1/p" upstream/TMessagesProj/build.gradle)
+          test -n "$tunnel_version"
+          curl --fail --silent --show-error --location \
+            "https://repo.maven.apache.org/maven2/com/wireguard/android/tunnel/$tunnel_version/tunnel-$tunnel_version.aar" \
+            --output "$RUNNER_TEMP/tunnel.aar"
+          bash tests/run.sh upstream "$RUNNER_TEMP/tunnel.aar"
+  check-native-config:
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/android' && (contains(github.event.head_commit.message, '[native-build]') || contains(github.event.head_commit.message, '[pilot-build]')))
+    runs-on: ubuntu-latest
+    environment: native-build
+    timeout-minutes: 5
+    steps:
+      - name: Check credentials and service configuration
+        shell: bash
+        env:
+          ARIGRAM_TELEGRAM_API_ID: ${{ secrets.ARIGRAM_TELEGRAM_API_ID }}
+          ARIGRAM_TELEGRAM_API_HASH: ${{ secrets.ARIGRAM_TELEGRAM_API_HASH }}
+          ARIGRAM_SERVICE_ORIGIN: ${{ vars.ARIGRAM_SERVICE_ORIGIN }}
+          ARIGRAM_BUILD_VARIANT: ${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot') || 'debug' }}
+          ARIGRAM_SIGNING_CONFIGURED: ${{ secrets.ARIGRAM_ANDROID_KEYSTORE_B64 != '' && secrets.ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD != '' && secrets.ARIGRAM_ANDROID_RELEASE_KEY_ALIAS != '' && secrets.ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$ARIGRAM_TELEGRAM_API_ID" =~ ^[1-9][0-9]{0,9}$ || ! "$ARIGRAM_TELEGRAM_API_HASH" =~ ^[[:xdigit:]]{32}$ ]]; then
+            echo '::error::Set the registered Telegram application ID and hash in native-build.'
+            exit 1
+          fi
+          if [[ "$ARIGRAM_BUILD_VARIANT" = standalone &&
+                ( "$ARIGRAM_SIGNING_CONFIGURED" != true || -z "$ARIGRAM_SERVICE_ORIGIN" ) ]]; then
+            echo '::error::Set the public AriGram service origin and all Android release signing secrets.'
+            exit 1
+          fi
+          if [[ -z "$ARIGRAM_SERVICE_ORIGIN" ]]; then
+            echo '::notice::ARIGRAM_SERVICE_ORIGIN is unset, so the app will show the service as unconfigured.'
+          elif [[ ! "$ARIGRAM_SERVICE_ORIGIN" =~ ^https://[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then
+            echo '::error::ARIGRAM_SERVICE_ORIGIN must be an HTTPS origin without a path or port.'
+            exit 1
+          fi
+  compile-pilot-native:
+    needs: [verify-source, check-native-config]
+    if: inputs.package == 'pilot' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[pilot-build]'))
+    runs-on: ubuntu-latest
+    environment: native-build
+    env:
+      CCACHE_MAXSIZE: 1500M
+      CCACHE_COMPILERCHECK: content
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'feature/android' || github.sha }}
+      - uses: actions/cache@v4
+        id: pilot-native-cache
+        with:
+          path: ${{ runner.temp }}/arigram-android-ccache
+          key: arigram-pilot-ndk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('upstream.lock', 'patches/*.patch', '.github/workflows/arigram.yml') }}
+      - uses: actions/setup-java@v4
+        if: steps.pilot-native-cache.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        if: steps.pilot-native-cache.outputs.cache-hit != 'true'
+        with:
+          packages: 'platform-tools'
+      - name: Build ARM64 native libraries
+        if: steps.pilot-native-cache.outputs.cache-hit != 'true'
+        env:
+          CCACHE_DIR: ${{ runner.temp }}/arigram-android-ccache
+          ARIGRAM_TELEGRAM_API_ID: ${{ secrets.ARIGRAM_TELEGRAM_API_ID }}
+          ARIGRAM_TELEGRAM_API_HASH: ${{ secrets.ARIGRAM_TELEGRAM_API_HASH }}
+          ARIGRAM_ANDROID_PILOT: '1'
+          ARIGRAM_ANDROID_ARM64_ONLY: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ccache >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ccache
+          fi
+          bash checkout-upstream.sh upstream --submodules
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          cd upstream
+          bash gradlew --no-daemon --max-workers=2 ':TMessagesProj:buildCMakeDebug[arm64-v8a][tmessages.49,twidget]'
+          ccache -s
+  build-apk:
+    needs: [verify-source, check-native-config, compile-pilot-native]
+    if: >-
+      !cancelled() && needs.verify-source.result == 'success' && needs.check-native-config.result == 'success' &&
+      (needs.compile-pilot-native.result == 'success' || needs.compile-pilot-native.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: native-build
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'feature/android' || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: 'platform-tools'
+      - run: bash checkout-upstream.sh upstream --submodules
+      - name: Install Android components
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Restore ARM64 compiler cache
+        if: needs.compile-pilot-native.result == 'success'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/arigram-android-ccache
+          key: arigram-pilot-ndk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('upstream.lock', 'patches/*.patch', '.github/workflows/arigram.yml') }}
+      - name: Set up the compiler cache for the APK build
+        if: needs.compile-pilot-native.result == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ccache >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ccache
+          fi
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/arigram-android-ccache"
+            echo 'CCACHE_COMPILERCHECK=content'
+            echo 'CMAKE_C_COMPILER_LAUNCHER=ccache'
+            echo 'CMAKE_CXX_COMPILER_LAUNCHER=ccache'
+          } >> "$GITHUB_ENV"
+      - name: Build the selected APK
+        working-directory: upstream
+        env:
+          ARIGRAM_TELEGRAM_API_ID: ${{ secrets.ARIGRAM_TELEGRAM_API_ID }}
+          ARIGRAM_TELEGRAM_API_HASH: ${{ secrets.ARIGRAM_TELEGRAM_API_HASH }}
+          ARIGRAM_SERVICE_ORIGIN: ${{ vars.ARIGRAM_SERVICE_ORIGIN }}
+          FIREBASE_CONFIG: ${{ secrets.ARIGRAM_GOOGLE_SERVICES_JSON }}
+          ARIGRAM_BUILD_VARIANT: ${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot') || 'debug' }}
+          ARIGRAM_ANDROID_KEYSTORE_B64: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_KEYSTORE_B64 || '' }}
+          ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD || '' }}
+          ARIGRAM_ANDROID_RELEASE_KEY_ALIAS: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_RELEASE_KEY_ALIAS || '' }}
+          ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD || '' }}
+        run: |
+          set -eu
+          test -n "$ARIGRAM_TELEGRAM_API_ID"
+          test -n "$ARIGRAM_TELEGRAM_API_HASH"
+          umask 077
+          if [ -n "$FIREBASE_CONFIG" ]; then
+            printf '%s' "$FIREBASE_CONFIG" > TMessagesProj_AppStandalone/google-services.json
+            export ARIGRAM_ENABLE_FIREBASE=1
+          fi
+          if [ "$ARIGRAM_BUILD_VARIANT" = pilot ]; then
+            export ARIGRAM_ANDROID_PILOT=1 ARIGRAM_ANDROID_ARM64_ONLY=1
+          fi
+          if [ "$ARIGRAM_BUILD_VARIANT" = standalone ]; then
+            if ! [ -n "$ARIGRAM_SERVICE_ORIGIN" ] || ! [ -n "$ARIGRAM_ANDROID_KEYSTORE_B64" ] ||
+                ! [ -n "$ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD" ] || ! [ -n "$ARIGRAM_ANDROID_RELEASE_KEY_ALIAS" ] ||
+                ! [ -n "$ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD" ]; then
+              echo '::error::Set the public AriGram service origin and all Android release signing secrets.'
+              exit 1
+            fi
+            export ARIGRAM_ANDROID_KEYSTORE="$RUNNER_TEMP/arigram-release.keystore"
+            trap 'rm -f -- "$ARIGRAM_ANDROID_KEYSTORE"' EXIT
+            printf '%s' "$ARIGRAM_ANDROID_KEYSTORE_B64" | base64 --decode > "$ARIGRAM_ANDROID_KEYSTORE"
+            bash gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatStandalone
+          else
+            export ARIGRAM_ANDROID_TEST_KEYSTORE="$RUNNER_TEMP/arigram-debug.keystore"
+            keytool -genkeypair -keystore "$ARIGRAM_ANDROID_TEST_KEYSTORE" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=AriGram Debug'
+            bash gradlew --no-daemon --max-workers=2 :TMessagesProj_AppStandalone:assembleAfatDebug
+          fi
+      - name: Verify the candidate APK
+        shell: bash
+        env:
+          ARIGRAM_BUILD_VARIANT: ${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot') || 'debug' }}
+        run: |
+          set -euo pipefail
+          apk_variant=$ARIGRAM_BUILD_VARIANT
+          expected_package=app.arigram.messenger.web
+          if [ "$ARIGRAM_BUILD_VARIANT" = pilot ]; then
+            apk_variant=debug
+            expected_package=app.arigram.messenger.web.pilot
+          fi
+          apk="upstream/TMessagesProj_AppStandalone/build/outputs/apk/afat/$apk_variant/app.apk"
+          if [ ! -f "$apk" ]; then
+            apk="upstream/TMessagesProj_AppStandalone/build/intermediates/apk/afat/$apk_variant/app.apk"
+          fi
+          test -f "$apk"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$build_tools/apksigner" verify --print-certs "$apk"
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/arigram-badging.txt"
+          grep -Fq "package: name='$expected_package'" "$RUNNER_TEMP/arigram-badging.txt"
+          unzip -Z1 "$apk" | awk '/^lib\/arm64-v8a\/[^/]+\.so$/ {found=1} END {exit !found}'
+          mkdir -p artifacts
+          cp "$apk" "artifacts/AriGram-Android-$ARIGRAM_BUILD_VARIANT.apk"
+          cd artifacts
+          sha256sum "AriGram-Android-$ARIGRAM_BUILD_VARIANT.apk" > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AriGram-Android-${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot-signing-input') || 'debug' }}
+          path: artifacts/
+          if-no-files-found: error

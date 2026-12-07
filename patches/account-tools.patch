@@ -1,0 +1,122 @@
+diff --git a/TMessagesProj/build.gradle b/TMessagesProj/build.gradle
+index b907f60..f3ae40e 100644
+--- a/TMessagesProj/build.gradle
++++ b/TMessagesProj/build.gradle
+@@ -117,11 +117,16 @@ dependencies {
+ 
+ def arigramApiId = System.getenv("ARIGRAM_TELEGRAM_API_ID")
+ def arigramApiHash = System.getenv("ARIGRAM_TELEGRAM_API_HASH")
++def arigramServiceOrigin = System.getenv("ARIGRAM_SERVICE_ORIGIN") ?: ""
+ if (!(arigramApiId ==~ /[1-9][0-9]{0,9}/) ||
+         arigramApiId.toLong() > Integer.MAX_VALUE ||
+         !(arigramApiHash ==~ /[a-fA-F0-9]{32}/)) {
+     throw new GradleException("Set AriGram Telegram API credentials in the build environment.")
+ }
++if (arigramServiceOrigin && (!(arigramServiceOrigin ==~ /https:\/\/[A-Za-z0-9][A-Za-z0-9.-]*/) ||
++        new URI(arigramServiceOrigin).host == null)) {
++    throw new GradleException("ARIGRAM_SERVICE_ORIGIN must be an HTTPS origin without a path or port.")
++}
+ 
+ android {
+     compileSdkVersion 36
+@@ -160,6 +165,7 @@ android {
+             }
+         }
+         buildConfigField "int", "ARIGRAM_API_ID", arigramApiId
++        buildConfigField "String", "ARIGRAM_SERVICE_ORIGIN", "\"" + arigramServiceOrigin + "\""
+         buildConfigField "String", "ARIGRAM_API_HASH", "\"" + arigramApiHash + "\""
+         minSdkVersion 24
+         targetSdkVersion 36
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java
+index a4a5e66..b43dbdd 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGramSettings.java
+@@ -6,6 +6,7 @@ import android.content.Context;
+ import android.content.Intent;
+ import android.net.ConnectivityManager;
+ import android.net.NetworkCapabilities;
++import android.net.Uri;
+ import android.provider.Settings;
+ import android.widget.Toast;
+ 
+@@ -14,6 +15,7 @@ import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.io.InputStream;
+ 
++import org.telegram.messenger.BuildConfig;
+ import org.telegram.messenger.R;
+ import org.telegram.ui.ActionBar.AlertDialog;
+ import org.telegram.ui.ActionBar.Theme;
+@@ -22,6 +24,24 @@ final class AriGramSettings {
+     private AriGramSettings() {
+     }
+ 
++    static void openServices(Activity activity) {
++        if (activity == null) {
++            return;
++        }
++        String origin = BuildConfig.ARIGRAM_SERVICE_ORIGIN;
++        if (origin.isEmpty()) {
++            Toast.makeText(activity, R.string.arigram_services_unconfigured, Toast.LENGTH_SHORT).show();
++            return;
++        }
++        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(origin + "/"));
++        intent.addCategory(Intent.CATEGORY_BROWSABLE);
++        try {
++            activity.startActivity(intent);
++        } catch (ActivityNotFoundException e) {
++            Toast.makeText(activity, R.string.arigram_services_unavailable, Toast.LENGTH_SHORT).show();
++        }
++    }
++
+     static void applyTheme(Context context) {
+         File temporary = null;
+         try {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+index 33f8bb0..b415f74 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -813,6 +813,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+ 
+         items.add(UItem.asShadow(null));
+         items.add(UItem.asHeader(getString(R.string.arigram_app_name)));
++        items.add(SettingCell.Factory.of(31, 0xFF8955E8, 0xFF6238B5, R.drawable.settings_account, getString(R.string.arigram_services)));
+         items.add(SettingCell.Factory.of(28, 0xFF8955E8, 0xFF6238B5, R.drawable.settings_data, getString(R.string.arigram_vpn)));
+         items.add(SettingCell.Factory.of(29, 0xFF8955E8, 0xFF6238B5, R.drawable.settings_privacy, getString(R.string.arigram_privacy)));
+         items.add(SettingCell.Factory.of(30, 0xFF8955E8, 0xFF6238B5, R.drawable.msg_secret, getString(R.string.arigram_guard)));
+@@ -964,6 +965,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+             case 30:
+                 presentSettingFragment(new AriGuardActivity());
+                 break;
++            case 31:
++                AriGramSettings.openServices(getParentActivity());
++                break;
+ 
+             case 11:
+                 presentSettingFragment(new PremiumPreviewFragment("settings"));
+diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
+index 3a3df41..a1ee829 100644
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -1,5 +1,8 @@
+ <resources>
+     <string name="arigram_app_name">AriGram</string>
++    <string name="arigram_services">Аккаунт и инструменты AriGram</string>
++    <string name="arigram_services_unconfigured">Адрес сервиса AriGram для этой сборки не настроен.</string>
++    <string name="arigram_services_unavailable">Не удалось открыть AriGram в браузере.</string>
+     <string name="arigram_network">Диагностика подключения</string>
+     <string name="arigram_theme">Включить фиолетовую тему AriGram</string>
+     <string name="arigram_theme_failed">Не удалось применить тему.</string>
+diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
+index 7fc949c..4963408 100644
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -1,5 +1,8 @@
+ <resources>
+     <string name="arigram_app_name">AriGram</string>
++    <string name="arigram_services">AriGram account and tools</string>
++    <string name="arigram_services_unconfigured">The AriGram service URL has not been configured for this build.</string>
++    <string name="arigram_services_unavailable">Could not open AriGram in a browser.</string>
+     <string name="arigram_network">Connection diagnostics</string>
+     <string name="arigram_theme">Apply AriGram violet theme</string>
+     <string name="arigram_theme_failed">Could not apply the theme.</string>

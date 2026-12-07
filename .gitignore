@@ -1,0 +1,6 @@
+/upstream/
+/artifacts/
+*.apk
+*.exe
+*.keystore
+.env
