@@ -16,7 +16,17 @@ public final class AriGuardLinkTest {
         expect("ftp://example.org", "", EnumSet.of(Warning.INVALID));
         expect("https://example.org:90000", "", EnumSet.of(Warning.INVALID));
         expect("https://example.org/a\u202Eb", "", EnumSet.of(Warning.INVALID));
-        System.out.println("10 offline link inspections passed");
+        expect("https://bit.ly/test", "bit.ly", EnumSet.of(Warning.SHORTENED_URL));
+        expect("https://BIT.LY./test", "bit.ly.", EnumSet.of(Warning.SHORTENED_URL));
+        expect("https://bit.ly.example.org/test", "bit.ly.example.org", EnumSet.noneOf(Warning.class));
+        expect("https://example.org:8443/", "example.org", EnumSet.of(Warning.NONSTANDARD_PORT));
+        expect("https://example.org:443/", "example.org", EnumSet.noneOf(Warning.class));
+        expect("http://example.org:80/", "example.org", EnumSet.of(Warning.HTTP));
+        expect("https://2130706433/", "2130706433", EnumSet.of(Warning.IP_ADDRESS));
+        expect("https://0x7f000001/", "0x7f000001", EnumSet.of(Warning.IP_ADDRESS));
+        expect("https://t.co:8443/", "t.co", EnumSet.of(Warning.SHORTENED_URL, Warning.NONSTANDARD_PORT));
+        expect(null, "", EnumSet.of(Warning.INVALID));
+        System.out.println("20 offline link inspections passed");
     }
 
     private static void expect(String address, String host, EnumSet<Warning> warnings) {
