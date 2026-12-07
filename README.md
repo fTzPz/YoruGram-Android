@@ -4,7 +4,7 @@
 
 ## Сборка
 
-В Linux или GitHub Actions установите JDK 17 или 21, SDK 36, Build Tools 36.0.0, NDK 27.2.12479018 и CMake 3.22.1. Gradle Wrapper использует Gradle 8.13. Архив исходников не включает 21 подмодуль. Загрузите закреплённые версии командой:
+В Linux или GitHub Actions установите JDK 17 или 21, SDK 36, Build Tools 35.0.0 и 36.0.0, NDK 27.2.12479018 и CMake 3.22.1. Gradle Wrapper использует Gradle 8.13. Архив исходников не включает 21 подмодуль. Загрузите закреплённые версии командой:
 
 ```bash
 bash checkout-upstream.sh upstream --submodules

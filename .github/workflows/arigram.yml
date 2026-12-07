@@ -116,7 +116,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends ccache
           fi
           bash checkout-upstream.sh upstream --submodules
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           cd upstream
           bash gradlew --no-daemon --max-workers=2 ':TMessagesProj:buildCMakeDebug[arm64-v8a][tmessages.49,twidget]'
           ccache -s
@@ -140,7 +140,7 @@ jobs:
           packages: 'platform-tools'
       - run: bash checkout-upstream.sh upstream --submodules
       - name: Install Android components
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - name: Restore ARM64 compiler cache
         if: needs.compile-pilot-native.result == 'success'
         uses: actions/cache/restore@v4
