@@ -1078,10 +1078,9 @@ index 0000000000000000000000000000000000000000..a4a5e664ac80722fba658744950a2119
 +}
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..9fb589d52a91be58c1ded17cf02783168bed0ac5
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,90 @@
 +package org.telegram.ui;
 +
 +import static org.telegram.messenger.AndroidUtilities.dp;
@@ -1166,16 +1165,17 @@ index 0000000000000000000000000000000000000000..9fb589d52a91be58c1ded17cf0278316
 +            case IP_ADDRESS: return R.string.arigram_guard_ip;
 +            case INTERNATIONAL_DOMAIN: return R.string.arigram_guard_idn;
 +            case SINGLE_LABEL: return R.string.arigram_guard_single_label;
++            case NONSTANDARD_PORT: return R.string.arigram_guard_port;
++            case SHORTENED_URL: return R.string.arigram_guard_shortener;
 +            default: return R.string.arigram_guard_invalid;
 +        }
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardLink.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardLink.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..f39d17445ff36c2fd82265a80365c7f5be93e371
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardLink.java
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,88 @@
 +package org.telegram.ui;
 +
 +import java.net.URI;
@@ -1187,8 +1187,17 @@ index 0000000000000000000000000000000000000000..f39d17445ff36c2fd82265a80365c7f5
 +final class AriGuardLink {
 +    private static final Pattern IPV4 = Pattern.compile("[0-9]+(?:\\.[0-9]+){3}");
 +
++    private static final Pattern NUMERIC_HOST = Pattern.compile(
++            "(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+)){0,3}");
++
++    private static boolean isShortener(String host) {
++        return host.equals("bit.ly") || host.equals("tinyurl.com")
++                || host.equals("t.co") || host.equals("is.gd")
++                || host.equals("cutt.ly") || host.equals("shorturl.at");
++    }
++
 +    enum Warning {
-+        INVALID, HTTP, USER_INFO, IP_ADDRESS, INTERNATIONAL_DOMAIN, SINGLE_LABEL
++        INVALID, HTTP, USER_INFO, IP_ADDRESS, INTERNATIONAL_DOMAIN, SINGLE_LABEL, NONSTANDARD_PORT, SHORTENED_URL
 +    }
 +
 +    static final class Result {
@@ -1205,6 +1214,7 @@ index 0000000000000000000000000000000000000000..f39d17445ff36c2fd82265a80365c7f5
 +    }
 +
 +    static Result inspect(String value) {
++        if (value == null) return invalid();
 +        String input = value.trim();
 +        if (input.isEmpty() || input.length() > 2048 || input.indexOf('\\') >= 0
 +                || input.codePoints().anyMatch(code -> Character.isISOControl(code)
@@ -1220,6 +1230,7 @@ index 0000000000000000000000000000000000000000..f39d17445ff36c2fd82265a80365c7f5
 +                return invalid();
 +            }
 +            host = host.toLowerCase(Locale.ROOT);
++            String comparisonHost = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
 +            EnumSet<Warning> warnings = EnumSet.noneOf(Warning.class);
 +            if ("http".equalsIgnoreCase(scheme)) {
 +                warnings.add(Warning.HTTP);
@@ -1227,13 +1238,21 @@ index 0000000000000000000000000000000000000000..f39d17445ff36c2fd82265a80365c7f5
 +            if (uri.getRawUserInfo() != null) {
 +                warnings.add(Warning.USER_INFO);
 +            }
-+            if (host.startsWith("[") || IPV4.matcher(host).matches()) {
++            if (host.startsWith("[") || IPV4.matcher(comparisonHost).matches()
++                    || NUMERIC_HOST.matcher(comparisonHost).matches()) {
 +                warnings.add(Warning.IP_ADDRESS);
 +            } else if (host.indexOf('.') < 0) {
 +                warnings.add(Warning.SINGLE_LABEL);
 +            }
 +            if (host.startsWith("xn--") || host.contains(".xn--")) {
 +                warnings.add(Warning.INTERNATIONAL_DOMAIN);
++            }
++            int port = uri.getPort();
++            if (port != -1 && port != ("https".equalsIgnoreCase(scheme) ? 443 : 80)) {
++                warnings.add(Warning.NONSTANDARD_PORT);
++            }
++            if (isShortener(comparisonHost)) {
++                warnings.add(Warning.SHORTENED_URL);
 +            }
 +            return new Result(host, warnings);
 +        } catch (URISyntaxException ignored) {
@@ -1980,10 +1999,9 @@ HcmV?d00001
 
 diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a3df417cf54e891809e8a476b73759c96796e86
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,58 @@
 +<resources>
 +    <string name="arigram_app_name">AriGram</string>
 +    <string name="arigram_network">Диагностика подключения</string>
@@ -2038,14 +2056,15 @@ index 0000000000000000000000000000000000000000..3a3df417cf54e891809e8a476b73759c
 +    <string name="arigram_guard_ip">Вместо домена указан IP-адрес.</string>
 +    <string name="arigram_guard_idn">Домен записан в Punycode. Сверьте его написание с отправителем.</string>
 +    <string name="arigram_guard_single_label">Адрес сервера состоит из одной части. Проверьте полное имя домена.</string>
++    <string name="arigram_guard_port">Указан нестандартный порт. Уточните назначение адреса.</string>
++    <string name="arigram_guard_shortener">Сокращённая ссылка скрывает конечный адрес. Запросите полный адрес у отправителя.</string>
 +    <string name="arigram_guard_no_signal">Структурных признаков риска нет. Проверьте отправителя и адрес сайта перед передачей данных.</string>
 +</resources>
 diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
 new file mode 100644
-index 0000000000000000000000000000000000000000..7fc949c475188b8a0f8aca31119d96514012c94c
 --- /dev/null
 +++ b/TMessagesProj/src/main/res/values/arigram.xml
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,58 @@
 +<resources>
 +    <string name="arigram_app_name">AriGram</string>
 +    <string name="arigram_network">Connection diagnostics</string>
@@ -2100,6 +2119,8 @@ index 0000000000000000000000000000000000000000..7fc949c475188b8a0f8aca31119d9651
 +    <string name="arigram_guard_ip">The address uses an IP literal instead of a domain.</string>
 +    <string name="arigram_guard_idn">The domain uses Punycode. Check the spelling with the sender.</string>
 +    <string name="arigram_guard_single_label">The host is a single label. Check the full domain.</string>
++    <string name="arigram_guard_port">The address uses a non-standard port. Verify its purpose.</string>
++    <string name="arigram_guard_shortener">A shortened link hides its final destination. Ask the sender for the full address.</string>
 +    <string name="arigram_guard_no_signal">No structural warning found. Verify the sender and destination before sharing information.</string>
 +</resources>
 diff --git a/TMessagesProj_App/build.gradle b/TMessagesProj_App/build.gradle
