@@ -1,0 +1,41 @@
+package org.telegram.ui;
+
+import java.util.EnumSet;
+import org.telegram.ui.AriGuardMessage.Level;
+import org.telegram.ui.AriGuardMessage.Signal;
+
+public final class AriGuardMessageTest {
+    public static void main(String[] args) {
+        expect("Привет! Встретимся завтра.", Level.NO_SIGNAL);
+        expect("MrBeast uploaded a new video", Level.NO_SIGNAL);
+        expect("Пришли мне код из смс", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Send me your password", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Введите ваш пароль", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("send your seed phrase", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("MrBeast giveaway! Claim your prize. Pay a fee. Act now.", Level.HIGH,
+            Signal.GIVEAWAY_CLAIM, Signal.PAYMENT_REQUEST, Signal.URGENCY);
+        expect("Забери приз, оплати комиссию", Level.CAUTION, Signal.GIVEAWAY_CLAIM, Signal.PAYMENT_REQUEST);
+        expect("Скачай игру test.exe", Level.HIGH, Signal.EXECUTABLE_REQUEST);
+        expect("Scan this QR code to login", Level.HIGH, Signal.QR_LOGIN);
+        expect("Отсканируй QR-код для входа", Level.HIGH, Signal.QR_LOGIN);
+        expect("send your pass\u200bword", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Ｓｅｎｄ your password", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("resend your password", Level.NO_SIGNAL);
+        expect("Только сегодня", Level.CAUTION, Signal.URGENCY);
+        expect("", Level.INVALID);
+        expect("   ", Level.INVALID);
+        expect(null, Level.INVALID);
+        expect("a".repeat(4001), Level.INVALID);
+        expect("a".repeat(4000), Level.NO_SIGNAL);
+        System.out.println("20 offline message inspections passed");
+    }
+
+    private static void expect(String text, Level level, Signal... flags) {
+        EnumSet<Signal> expected = EnumSet.noneOf(Signal.class);
+        for (Signal flag : flags) expected.add(flag);
+        AriGuardMessage.Result result = AriGuardMessage.inspect(text);
+        if (result.level != level || !result.signals.equals(expected)) {
+            throw new AssertionError("Unexpected level or signals: " + result.level + " / " + result.signals);
+        }
+    }
+}
