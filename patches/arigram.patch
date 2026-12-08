@@ -1361,9 +1361,9 @@ new file mode 100644
 +    }
 +
 +    private static final Pattern CREDENTIAL = word(
-+        "(?:send|share|enter|provide|tell me|пришли\\p{L}*|отправ\\p{L}*|введ\\p{L}*|сообщ\\p{L}*|назови)\\s+"
-+        + "(?:(?:me|your|нам|мне|свой|ваш)\\s+){0,2}"
-+        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+смс|подтверждения|входа)|(?:login|verification|2fa|sms)\\s+code|session token|токен\\s+сессии)");
++        "(?:send|share|enter|provide|tell me|пришли\\p{L}*|пришлите|отправ\\p{L}*|введ\\p{L}*|сообщ\\p{L}*|назови\\p{L}*)\\s+"
++        + "(?:(?:me|us|your|the|нам|мне|свой|ваш)\\s+){0,3}"
++        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*)|подтверждения|входа|авторизации)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|токен\\s+сессии)");
 +    private static final Pattern GIVEAWAY = word(
 +        "mr\\.?\\s*beast|мистер\\s*бист|nitro|telegram\\s+premium|розыгрыш\\p{L}*|giveaway|приз\\p{L}*|reward|prize|выиграл\\p{L}*|you\\s+won");
 +    private static final Pattern CLAIM = word("claim|redeem|забер\\p{L}*|получ\\p{L}*|активиру\\p{L}*|подтверд\\p{L}*");

@@ -32,7 +32,17 @@ public final class AriGuardMessageTest {
         expect(null, Level.INVALID);
         expect("a".repeat(4001), Level.INVALID);
         expect("a".repeat(4000), Level.NO_SIGNAL);
-        System.out.println("25 offline message inspections passed");
+        expect("Send me the login code", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Share your Telegram login code", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Provide the OTP", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Tell me your one-time code", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Пришлите код из Telegram", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Отправьте одноразовый код", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Назовите код авторизации", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Your Telegram login code has arrived", Level.NO_SIGNAL);
+        expect("OTP means one-time password", Level.NO_SIGNAL);
+        expect("Код авторизации действителен пять минут", Level.NO_SIGNAL);
+        System.out.println("35 offline message inspections passed");
     }
 
     private static void expect(String text, Level level, Signal... flags) {
