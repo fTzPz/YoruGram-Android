@@ -10,10 +10,14 @@ trap 'rm -rf -- "$output"' EXIT
 umask 077
 java_bin="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 "$java_bin" com.sun.tools.javac.Main -source 17 -target 17 -cp "$1" -d "$output/classes" \
-    "$root"/core/src/main/java/app/arigram/vpn/*.java "$root/tests/VpnCoreTest.java" "$root/tests/VpnRoutingTest.java" "$root/tests/VpnAutoConnectTest.java"
+    "$root"/core/src/main/java/app/arigram/vpn/*.java "$root/tests/VpnCoreTest.java" "$root/tests/VpnRoutingTest.java" "$root/tests/VpnAutoConnectTest.java" "$root/tests/VpnPathHealthTest.java" "$root/tests/VpnSmartConnectTest.java" "$root/tests/VpnControlEpochTest.java" "$root/tests/NativeCloudTest.java"
 "$java_bin" -cp "$output/classes:$1" app.arigram.vpn.VpnCoreTest "$output"
 "$java_bin" -cp "$output/classes:$1" app.arigram.vpn.VpnRoutingTest
 "$java_bin" -cp "$output/classes:$1" app.arigram.vpn.VpnAutoConnectTest
+"$java_bin" -cp "$output/classes:$1" app.arigram.vpn.VpnPathHealthTest
+"$java_bin" -cp "$output/classes:$1" app.arigram.vpn.VpnSmartConnectTest
+"$java_bin" -cp "$output/classes:$1" app.arigram.vpn.VpnControlEpochTest
+"$java_bin" -cp "$output/classes:$1" app.arigram.vpn.NativeCloudTest
 if [[ -n "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}" ]]; then
     android_jar="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms/android-36/android.jar"
     "$java_bin" com.sun.tools.javac.Main -source 17 -target 17 -cp "$output/classes:$android_jar" \
@@ -41,11 +45,13 @@ if [[ "${ARIVPN_HTTPS_TEST:-0}" == 1 ]]; then
         -out "$output/test.p12" -passout pass:fixture >/dev/null 2>&1
     printf '%s\n' '127.0.0.1 subscription.arigram.test wrong.arigram.test' > "$output/hosts"
     "$java_bin" com.sun.tools.javac.Main -source 17 -target 17 --add-modules jdk.httpserver \
-        -cp "$output/classes:$1" -d "$output/classes" "$root/tests/VpnHttpsTest.java" "$root/tests/VpnPairingHttpsTest.java"
+        -cp "$output/classes:$1" -d "$output/classes" "$root/tests/VpnHttpsTest.java" "$root/tests/VpnPairingHttpsTest.java" "$root/tests/VpnPathHttpsTest.java"
     "$java_bin" --add-modules jdk.httpserver -Djdk.net.hosts.file="$output/hosts" \
         -cp "$output/classes:$1" app.arigram.vpn.VpnHttpsTest "$output/test.p12"
     "$java_bin" --add-modules jdk.httpserver -Djdk.net.hosts.file="$output/hosts" \
         -cp "$output/classes:$1" app.arigram.vpn.VpnPairingHttpsTest "$output/test.p12"
+    "$java_bin" --add-modules jdk.httpserver -Djdk.net.hosts.file="$output/hosts" \
+        -cp "$output/classes:$1" app.arigram.vpn.VpnPathHttpsTest "$output/test.p12"
 fi
 if [[ -n "${XRAY_BIN:-}" ]]; then
     python3 - "$XRAY_BIN" "$output" <<'PY'

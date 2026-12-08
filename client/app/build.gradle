@@ -18,8 +18,8 @@ android {
         applicationId 'app.arigram.vpn'
         minSdk 24
         targetSdk 36
-        versionCode 7
-        versionName '0.1.6'
+        versionCode 8
+        versionName '0.1.7'
         resValue 'string', 'arivpn_version', versionName
         manifestPlaceholders = [experimentalAlwaysOn: experimentalAlwaysOn.toString()]
         buildConfigField 'boolean', 'ARIVPN_EXPERIMENTAL_ALWAYS_ON', experimentalAlwaysOn.toString()

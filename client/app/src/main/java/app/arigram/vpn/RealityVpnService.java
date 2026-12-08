@@ -23,17 +23,16 @@ import android.os.Process;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.net.InetAddress;
-import java.net.URL;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.net.ssl.HttpsURLConnection;
 import libXray.DialerController;
 import libXray.LibXray;
 
 /** Own process: WireGuard and libXray must never load their Go runtimes together. */
 public final class RealityVpnService extends VpnService {
-    static final String START = "app.arigram.vpn.START", STOP = "app.arigram.vpn.STOP";
+    static final String START = "app.arigram.vpn.START", STOP = "app.arigram.vpn.STOP", SWITCH = "app.arigram.vpn.SWITCH";
     static final int WATCH = 1, UPDATE = 2;
     private static final String CHANNEL = "arivpn_tunnel";
     private static final int NOTIFICATION = 1701;
@@ -45,8 +44,10 @@ public final class RealityVpnService extends VpnService {
     private final Messenger control = new Messenger(new Handler(Looper.getMainLooper(), this::message));
     private Messenger observer;
     private ParcelFileDescriptor tun;
-    private volatile HttpsURLConnection check;
-    private String state = "IDLE", error = "", nodeName = "";
+    private VpnPathHealth health;
+    private String state = "IDLE", error = "", nodeName = "", nodeId = "";
+    private boolean userStop;
+    private long requestId;
     private boolean nativeAttempted;
     private boolean accountTunnel, automatic;
     // Strong references for the complete native lifetime. Registration happens once per process.
@@ -69,7 +70,7 @@ public final class RealityVpnService extends VpnService {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (BuildConfig.ARIVPN_EXPERIMENTAL_ALWAYS_ON && (intent == null
-                || (!START.equals(intent.getAction()) && !STOP.equals(intent.getAction())))) {
+                || (!START.equals(intent.getAction()) && !STOP.equals(intent.getAction()) && !SWITCH.equals(intent.getAction())))) {
             automatic = true;
             if (!started.get() && !stopping.get()) {
                 foreground("Восстанавливаем выбранный профиль…");
@@ -79,10 +80,21 @@ public final class RealityVpnService extends VpnService {
             return START_NOT_STICKY;
         }
         if (intent == null) { stopSelf(); return START_NOT_STICKY; }
-        if (STOP.equals(intent.getAction())) { stop("", true); return START_NOT_STICKY; }
-        if (!START.equals(intent.getAction()) || !started.compareAndSet(false, true)) return START_NOT_STICKY;
+        long incomingRequest = intent.getLongExtra("request_id", 0);
+        if ((STOP.equals(intent.getAction()) || SWITCH.equals(intent.getAction())) && started.get()
+                && incomingRequest != 0 && incomingRequest != requestId) return START_NOT_STICKY;
+        if (STOP.equals(intent.getAction())) { userStop = true; stop("", true); return START_NOT_STICKY; }
+        if (SWITCH.equals(intent.getAction())) {
+            if (lockdown()) stop("", true); else publish(state, "LOCKDOWN_REQUIRED");
+            return START_NOT_STICKY;
+        }
+        if (!START.equals(intent.getAction()) || stopping.get() || !started.compareAndSet(false, true)) return START_NOT_STICKY;
+        requestId = incomingRequest;
         lifecycle.beginStart();
         foreground("Запускаем защищённый туннель…");
+        if (intent.getBooleanExtra("require_lockdown", false) && !lockdown()) {
+            stop("LOCKDOWN_REQUIRED", false); return START_NOT_STICKY;
+        }
         String profile = intent.getStringExtra("profile");
         String origin = intent.getStringExtra("probe_origin");
         String routing = intent.getStringExtra("routing");
@@ -101,7 +113,7 @@ public final class RealityVpnService extends VpnService {
                 throw new VpnInputException(VpnInputException.Code.EXPIRED);
             }
             VpnSubscription.Node node = subscription.nodes.get(0);
-            nodeName = node.name;
+            nodeName = node.name; nodeId = node.id;
             String bootstrap = underlyingDns();
             if (stopping.get()) return;
             if (!VpnXrayConfig.CORE_VERSION.equals(invoke("xrayVersion", new JsonObject()).get("version").getAsString())) {
@@ -135,9 +147,16 @@ public final class RealityVpnService extends VpnService {
                 long delay = Math.max(0, subscription.expiresAt * 1000 - System.currentTimeMillis());
                 lifecycle.expireAfter(delay, () -> ui.post(() -> stop("EXPIRED", true)));
             }
-            // This process is included in the VPN routes. Only core uplink/DNS sockets are protected.
-            // A raw VLESS import has no approved operator origin, so it remains unverified.
-            if (origin != null && !origin.isEmpty() && !stopping.get()) probe(origin);
+            // No operator origin means no implicit public probe or default-network fallback.
+            if (origin != null && !origin.isEmpty() && !stopping.get()) {
+                AndroidVpnProbe probe = new AndroidVpnProbe(this, origin, Set.of(InetAddress.getByName("10.73.0.1"),
+                        InetAddress.getByName("fd66:6172:6900::1")));
+                ui.post(() -> {
+                    if (stopping.get()) return;
+                    health = new VpnPathHealth(AndroidVpnProbe.dispatch(ui), probe, this::healthChanged);
+                    health.start();
+                });
+            }
         } catch (Exception | LinkageError e) {
             String code = e instanceof VpnInputException ? ((VpnInputException) e).code.name() : "ENGINE_UNAVAILABLE";
             ui.post(() -> stop(code, false));
@@ -161,24 +180,18 @@ public final class RealityVpnService extends VpnService {
         throw new VpnInputException(VpnInputException.Code.FETCH_FAILED);
     }
 
-    private void probe(String origin) {
-        HttpsURLConnection connection = null;
-        try {
-            // Re-validate the origin without ever sending the subscription token.
-            connection = (HttpsURLConnection) new URL(VpnPairingClient.origin(origin) + "/health").openConnection();
-            check = connection;
-            connection.setInstanceFollowRedirects(false); connection.setUseCaches(false);
-            connection.setConnectTimeout(8000); connection.setReadTimeout(8000);
-            connection.setRequestProperty("Accept-Encoding", "identity");
-            int status = connection.getResponseCode();
-            if (status == 200 || status == 204) ui.post(() -> {
-                if (!stopping.get()) { publish("HTTPS_VERIFIED", ""); foreground("HTTPS через VPN проверен"); }
-            });
-        } catch (Exception ignored) {
-            // The tunnel remains explicit: no successful probe is invented from core state.
-        } finally {
-            check = null;
-            if (connection != null) connection.disconnect();
+    private boolean lockdown() {
+        return BuildConfig.ARIVPN_EXPERIMENTAL_ALWAYS_ON && Build.VERSION.SDK_INT >= 29 && isLockdownEnabled();
+    }
+
+    private void healthChanged() {
+        if (stopping.get() || health == null) return;
+        if (health.state == VpnPathHealth.State.VERIFIED) {
+            publish("HTTPS_VERIFIED", ""); foreground("HTTPS через VPN проверен · " + health.latencyMillis + " мс");
+        } else if (health.state == VpnPathHealth.State.DEGRADED) {
+            publish("DEGRADED", ""); foreground("HTTPS через VPN не подтверждён · интерфейс сохранён");
+        } else {
+            publish("HEALTH_CHECKING", ""); foreground("Проверяем HTTPS через VPN…");
         }
     }
 
@@ -196,8 +209,7 @@ public final class RealityVpnService extends VpnService {
         if (!stopping.compareAndSet(false, true)) return;
         lifecycle.beginStop();
         publish(reason.isEmpty() ? "STOPPING" : "FAILED", reason);
-        HttpsURLConnection active = check;
-        if (active != null) new Thread(active::disconnect, "arivpn-probe-cancel").start();
+        if (health != null) health.stop();
         worker.execute(() -> {
             boolean stopped = false;
             try { if (nativeAttempted) invoke("stopXray", new JsonObject()); stopped = true; } catch (Exception | LinkageError ignored) { }
@@ -219,7 +231,13 @@ public final class RealityVpnService extends VpnService {
         if (observer == null) return;
         Message message = Message.obtain(null, UPDATE);
         Bundle data = new Bundle(); data.putString("state", state); data.putString("error", error);
-        data.putString("node", nodeName); data.putBoolean("account_tunnel", accountTunnel); message.setData(data);
+        data.putString("node", nodeName); data.putString("node_id", nodeId);
+        data.putBoolean("account_tunnel", accountTunnel); data.putBoolean("lockdown", lockdown());
+        data.putBoolean("user_stop", userStop); data.putLong("request_id", requestId);
+        data.putLong("latency_ms", health == null ? -1 : health.latencyMillis);
+        data.putLong("checked_at_ms", health == null ? 0 : health.checkedAtMillis);
+        data.putInt("health_failures", health == null ? 0 : health.failures);
+        message.setData(data);
         try { observer.send(message); } catch (Exception ignored) { observer = null; }
     }
 
@@ -227,7 +245,7 @@ public final class RealityVpnService extends VpnService {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(new NotificationChannel(CHANNEL, "AriVPN", NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Intent stopIntent = automatic ? new Intent(this, AutoConnectService.class).setAction(AutoConnectService.STOP)
+        Intent stopIntent = BuildConfig.ARIVPN_EXPERIMENTAL_ALWAYS_ON ? new Intent(this, AutoConnectService.class).setAction(AutoConnectService.STOP)
                 : new Intent(this, RealityVpnService.class).setAction(STOP);
         PendingIntent stop = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
@@ -238,7 +256,7 @@ public final class RealityVpnService extends VpnService {
         else startForeground(NOTIFICATION, notification);
     }
 
-    @Override public void onRevoke() { stop("", true); }
+    @Override public void onRevoke() { userStop = true; stop("", true); }
     @Override public void onDestroy() {
         if (started.get() && !stopping.get()) stop("", true);
         super.onDestroy();

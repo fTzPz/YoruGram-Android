@@ -44,12 +44,20 @@ final class VpnSubscriptionStore {
         return new VpnSubscriptionStore(context, "native-recovery.enc", "arivpn.native-recovery.v1");
     }
 
+    static VpnSubscriptionStore nativeCloud(Context context) {
+        return new VpnSubscriptionStore(context, "native-cloud.enc", "arivpn.native-cloud.v1");
+    }
+
     static VpnSubscriptionStore routing(Context context) {
         return new VpnSubscriptionStore(context, "routing.enc", "arivpn.routing.v1");
     }
 
     static VpnSubscriptionStore wireGuard(Context context) {
         return new VpnSubscriptionStore(context, "wireguard.enc", "arivpn.wireguard.v1");
+    }
+
+    static VpnSubscriptionStore pathHealth(Context context) {
+        return new VpnSubscriptionStore(context, "path-health.enc", "arivpn.path-health.v1");
     }
 
     static VpnSubscriptionStore autoConnect(Context context) {

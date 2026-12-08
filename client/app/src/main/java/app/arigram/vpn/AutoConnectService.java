@@ -32,7 +32,7 @@ public final class AutoConnectService extends Service {
     private final Map<Network, String> links = new HashMap<>();
     private VpnRuntime runtime;
     private ConnectivityManager manager;
-    private boolean stopping, stopRequested;
+    private boolean stopping, stopRequested, smartSession;
     private final Runnable observe = this::update;
     private final Runnable unlock = this::initialize;
     private final ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
@@ -88,13 +88,28 @@ public final class AutoConnectService extends Service {
                         .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(), callback);
             }
         }
-        if (stopRequested) { stopRequested = false; runtime.auto.model.stop(null); }
-        else runtime.auto.model.resume();
+        if (stopRequested) {
+            stopRequested = false; smartSession = false;
+            if (runtime.smart != null) runtime.smart.model.stop();
+            runtime.auto.model.stop(null);
+        } else if (runtime.smart != null && runtime.smart.model.enabled()) {
+            // A system always-on start during a Smart switch must not replay the OFF plan.
+            smartSession = true; runtime.auto.model.pause();
+        } else runtime.auto.model.resume();
         update();
     }
 
     private void update() {
         if (runtime == null || stopping) return;
+        if (runtime.smart != null && runtime.smart.model.enabled()) {
+            smartSession = true;
+            foreground(runtime.smart.model.message == null ? "Smart Connect · экспериментальный режим" : runtime.smart.model.message);
+            return;
+        }
+        if (smartSession && !runtime.auto.model.enabled() && !runtime.auto.model.busy()) {
+            // Turning Smart OFF stops future attempts; it does not pretend the current TUN stopped.
+            stopping = true; stopForeground(true); stopSelf(); return;
+        }
         if (!runtime.auto.model.busy() && !runtime.auto.model.enabled()) {
             runtime.stopAllDirect();
             if (!runtime.up && !runtime.busy && !runtime.reality.active() && !runtime.reality.busy() && !runtime.reality.state.equals("WAITING_RESTORE")) {

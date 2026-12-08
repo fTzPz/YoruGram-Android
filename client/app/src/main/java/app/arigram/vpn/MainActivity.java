@@ -38,8 +38,12 @@ import java.nio.charset.StandardCharsets;
 /** Original AriGram-style standalone UI. Launcher intents never import or start a tunnel. */
 public final class MainActivity extends Activity {
     private static final int FILE_SUBSCRIPTION = 100, FILE_WIREGUARD = 101, VPN_PERMISSION = 102;
-    private static final int VIOLET = 0xff8758f4, INK = 0xff251d38, MUTED = 0xff716a80, PALE = 0xfff4f2fa;
+    private static final int VIOLET = 0xff8758f4;
+    private int INK = 0xff251d38, MUTED = 0xff716a80, PALE = 0xfff4f2fa, SURFACE = Color.WHITE, ROW = 0xfffaf9fc, SELECTED = 0xfff1eaff, BUTTON = 0xfff2edf9;
     private VpnRuntime runtime;
+    private NativeCloudState cloud;
+    private NativeCloudDialog cloudDialog;
+    private final Runnable cloudListener = () -> { if (runtime != null) runtime.ui.post(this::render); };
     private ScrollView scroll;
     private LinearLayout content;
     private boolean useReality = true, useAccount, awaitingPermission, permissionForReality, permissionForAccount;
@@ -58,6 +62,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         runtime = VpnRuntime.get(this);
+        cloud = NativeCloudDialog.state(this);
         if (saved != null) {
             useReality = saved.getBoolean("reality", true);
             useAccount = saved.getBoolean("vpn_account", false);
@@ -89,22 +94,60 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume(); runtime.observer = renderListener;
+        cloud.addListener(cloudListener);
         if (runtime.auto != null) runtime.auto.resumeFromUser();
         render();
         runtime.ui.removeCallbacks(tick); tick.run();
     }
 
     @Override protected void onPause() {
+        cloud.removeListener(cloudListener);
         runtime.ui.removeCallbacks(tick);
         if (runtime.observer == renderListener) runtime.observer = null;
         super.onPause();
     }
 
-    private boolean locked() { return runtime.up || runtime.busy || runtime.reality.active() || runtime.reality.busy() || runtime.routingBusy || runtime.wireGuardStorageBusy || (runtime.auto != null && (runtime.auto.model.enabled() || runtime.auto.model.busy())) || awaitingPermission; }
+    @Override protected void onDestroy() {
+        if (cloudDialog != null) { cloudDialog.dismiss(); cloudDialog = null; }
+        super.onDestroy();
+    }
+
+    private void openCloud() {
+        if (cloudDialog != null) cloudDialog.dismiss();
+        cloudDialog = new NativeCloudDialog(this, cloud);
+        cloudDialog.show();
+    }
+
+    private void closeAccount(boolean revoke) {
+        // Cancel queued Cloud work at the user's intent, before auto/tunnel
+        // shutdown can defer clearing the VPN account identity.
+        cloud.revoke();
+        runtime.closeAccount(revoke);
+    }
+
+    private boolean locked() { return runtime.up || runtime.busy || runtime.reality.active() || runtime.reality.busy() || runtime.routingBusy || runtime.wireGuardStorageBusy || runtime.pathHealthBusy || (runtime.smart != null && runtime.smart.model.enabled()) || (runtime.auto != null && (runtime.auto.model.enabled() || runtime.auto.model.busy())) || awaitingPermission; }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private void applyCloudTheme() {
+        String theme = cloud.theme();
+        boolean dark = theme.equals("dark") || theme.equals("amoled") || (theme.equals("system")
+                && (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+        INK = dark ? 0xffeee8fa : 0xff251d38;
+        MUTED = dark ? 0xffb7aecb : 0xff716a80;
+        PALE = theme.equals("amoled") ? Color.BLACK : dark ? 0xff17121f : 0xfff4f2fa;
+        SURFACE = theme.equals("amoled") ? 0xff101014 : dark ? 0xff231b31 : Color.WHITE;
+        ROW = dark ? 0xff2a2039 : 0xfffaf9fc;
+        SELECTED = dark ? 0xff392751 : 0xfff1eaff;
+        BUTTON = dark ? 0xff302241 : 0xfff2edf9;
+        scroll.setBackgroundColor(PALE);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+    }
 
     private void render() {
         if (content == null || isFinishing()) return;
+        cloud.bind(runtime.account.cloudRequestAccess(), runtime.account.identityBinding(), !runtime.account.busy);
+        applyCloudTheme();
         if (runtime.account.pairing != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         int scrollY = scroll.getScrollY();
@@ -118,9 +161,12 @@ public final class MainActivity extends Activity {
         LinearLayout hero = panel(content, true);
         text(hero, "ТВОЁ ПОДКЛЮЧЕНИЕ", 11, 0xffeee5ff, true);
         String state;
-        if (runtime.up) state = "WireGuard включён";
+        if (runtime.up) state = runtime.wireGuardHealth != null && runtime.wireGuardHealth.state == VpnPathHealth.State.VERIFIED
+                ? "HTTPS через WireGuard проверен" : runtime.wireGuardHealth != null && runtime.wireGuardHealth.state == VpnPathHealth.State.DEGRADED
+                ? "HTTPS через WireGuard не подтверждён" : "WireGuard · связь не проверена";
         else if (runtime.reality.state.equals("HTTPS_VERIFIED")) state = "HTTPS через VPN проверен";
-        else if (runtime.reality.active()) state = "VPN-интерфейс включён";
+        else if (runtime.reality.state.equals("DEGRADED")) state = "HTTPS через VPN не подтверждён";
+        else if (runtime.reality.active()) state = "VPN-интерфейс · проверяем связь";
         else if (locked()) state = "Выполняется…";
         else state = "Не подключено";
         TextView stateText = text(hero, state, 24, Color.WHITE, true);
@@ -129,10 +175,13 @@ public final class MainActivity extends Activity {
         if (runtime.up) {
             detail = runtime.freshPeers >= 0 ? "Свежие рукопожатия: " + runtime.freshPeers + " из " + runtime.profile.getPeers().size()
                     : "Статистика рукопожатий пока недоступна";
-            detail += "\nЭто не измерение скорости или доступности всех сайтов.";
+            if (runtime.wireGuardHealth != null && runtime.wireGuardHealth.state == VpnPathHealth.State.VERIFIED)
+                detail += "\nПолный HTTPS-обмен: " + runtime.wireGuardHealth.latencyMillis + " мс · " + runtime.wireGuardProbeOrigin;
+            else if (runtime.wireGuardProbeOrigin.isEmpty()) detail += "\nДоверенный адрес HTTPS-проверки не задан.";
+            detail += "\nПроверка через VPN Network каждые 30 с. Это не скорость и не подтверждение exit IP.";
         } else if (runtime.reality.active()) {
             detail = runtime.reality.node + (runtime.reality.state.equals("HTTPS_VERIFIED")
-                    ? "\nУспешный HTTPS-запрос к серверу подписки через этот туннель."
+                    ? "\nПолный HTTPS-обмен с сервером подписки: " + runtime.reality.latencyMillis + " мс. Проверка каждые 30 с."
                     : "\nПередача данных ещё не подтверждена HTTPS-проверкой.");
         } else if (useReality) {
             VpnSubscription.Node node = useAccount ? runtime.account.selected() : runtime.subscriptions.selected();
@@ -156,9 +205,11 @@ public final class MainActivity extends Activity {
         if (!runtime.reality.error.isEmpty()) warning(content, error(runtime.reality.error));
         if (runtime.wireGuardError != null) warning(content, runtime.wireGuardError);
 
+        if (runtime.smart != null) renderSmartConnect();
         renderRouting();
         if (runtime.auto != null) renderAutoConnect();
         renderAccount();
+        button(content, "AriGram Cloud · тема и избранное", this::openCloud, true, false);
 
         space(content, 18);
         LinearLayout managed = panel(content, false);
@@ -198,7 +249,7 @@ public final class MainActivity extends Activity {
                 boolean selected = runtime.subscriptions.selected() != null && node.id.equals(runtime.subscriptions.selected().id);
                 LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.VERTICAL);
                 row.setPadding(dp(14), dp(12), dp(14), dp(12));
-                GradientDrawable background = rounded(selected ? 0xfff1eaff : 0xfffaf9fc, 14);
+                GradientDrawable background = rounded(selected ? SELECTED : ROW, 14);
                 if (selected) background.setStroke(dp(1), VIOLET);
                 row.setBackground(background);
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(8);
@@ -227,6 +278,9 @@ public final class MainActivity extends Activity {
         if (runtime.profile != null || runtime.savedWireGuardUnreadable) button(wireguard, "Удалить профиль WireGuard", () -> new AlertDialog.Builder(this)
                 .setTitle("Удалить WireGuard?").setMessage("Зашифрованный профиль и локальный ключ хранения будут удалены. Серверный peer отзывается у владельца узла.")
                 .setNegativeButton("Отмена", null).setPositiveButton("Удалить", (dialog, which) -> runtime.forgetWireGuard()).show(), !locked(), false);
+        text(wireguard, runtime.wireGuardProbeOrigin.isEmpty() ? "HTTPS-проверка: адрес не задан; интерфейс и рукопожатия не подтверждают передачу данных."
+                : "Адрес проверки: " + runtime.wireGuardProbeOrigin + "/health", 12, MUTED, false);
+        button(wireguard, "Настроить HTTPS-проверку", this::chooseProbeOrigin, !locked(), false);
         text(wireguard, "WireGuard применяет маршруты профиля к выбранной выше области приложений. Перед сменой протокола отключи текущий туннель.", 12, MUTED, false);
         space(content, 20);
         text(content, "Подписка, правила приложений и WireGuard сохраняются зашифрованно под отдельными ключами. После перезапуска VPN включается только по твоей команде.", 12, MUTED, false);
@@ -336,7 +390,7 @@ public final class MainActivity extends Activity {
                 text(panel, "Доступ до " + date(account.catalog.expiresAt), 13, MUTED, false);
                 for (VpnSubscription.Node node : account.catalog.nodes) {
                     VpnSubscription.Node selected = account.selected();
-                    String label = (selected != null && selected.id.equals(node.id) ? "●  " : "○  ") + node.name;
+                    String label = (selected != null && selected.id.equals(node.id) ? "●  " : "○  ") + (cloud.favorite(node.id) ? "★  " : "") + node.name;
                     button(panel, label, () -> {
                         useReality = true;
                         useAccount = true;
@@ -347,16 +401,40 @@ public final class MainActivity extends Activity {
             button(panel, "Обновить серверы аккаунта", account::refresh, !account.busy, false);
             button(panel, "Выйти и отозвать профиль", () -> new AlertDialog.Builder(this).setTitle("Выйти из AriVPN?")
                     .setMessage("AriVPN отключит подключение аккаунта и запросит отзыв VPN-профиля в кабинете.")
-                    .setNegativeButton("Отмена", null).setPositiveButton("Выйти", (dialog, which) -> runtime.closeAccount(true)).show(),
+                    .setNegativeButton("Отмена", null).setPositiveButton("Выйти", (dialog, which) -> closeAccount(true)).show(),
                     !account.busy, false);
         } else if (account.unreadable) {
-            button(panel, "Удалить запись входа", () -> runtime.closeAccount(false), !account.busy, false);
+            button(panel, "Удалить запись входа", () -> closeAccount(false), !account.busy, false);
         } else {
             button(panel, "Войти через кабинет", this::chooseAccountOrigin, !account.busy && !locked(), false);
         }
         if (account.pairing == null && account.accountOrigin() != null) {
             button(panel, "Открыть кабинет", () -> openAccount(account.accountOrigin()), true, false);
         }
+    }
+
+    private void renderSmartConnect() {
+        LinearLayout panel = panel(content, false);
+        text(panel, "Smart Connect · эксперимент", 18, INK, true);
+        text(panel, "После двух неудачных HTTPS-проверок — до трёх других узлов текущей подписки с паузами 5, 10 и 20 с. Сначала свежие успешные замеры, затем непроверенные узлы. Скорость и exit IP не измеряются.", 12, MUTED, false);
+        text(panel, "Нужны активный REALITY, доверенный адрес кабинета и системный Android lockdown. Режим действует только в этой сессии и не включается вместе с автоподключением.", 12, MUTED, false);
+        if (runtime.smart.model.message != null) text(panel, runtime.smart.model.message, 12, MUTED, false);
+        button(panel, runtime.smart.model.enabled() ? "Выключить Smart Connect" : "Включить Smart Connect", () -> {
+            if (runtime.smart.model.enabled()) runtime.smart.model.stop();
+            else if (!runtime.smart.enable()) Toast.makeText(this, "Проверь lockdown, HTTPS-соединение и наличие двух узлов подписки.", Toast.LENGTH_LONG).show();
+        }, runtime.smart.model.enabled() || (runtime.reality.active() && runtime.reality.lockdown && !runtime.auto.model.enabled() && !runtime.auto.model.busy()), false);
+        space(content, 16);
+    }
+
+    private void chooseProbeOrigin() {
+        EditText input = new EditText(this);
+        input.setSaveEnabled(false); input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setHint("https://"); input.setText(runtime.wireGuardProbeOrigin);
+        new AlertDialog.Builder(this).setTitle("Доверенный адрес HTTPS-проверки")
+                .setMessage("Укажи свой кабинет с /health. Запрос идёт только через WireGuard, без токена аккаунта. Пустое поле отключает проверку.")
+                .setView(input).setNegativeButton("Отмена", null)
+                .setPositiveButton("Сохранить", (dialog, which) -> runtime.setWireGuardProbeOrigin(input.getText().toString().trim())).show();
     }
 
     private void chooseAccountOrigin() {
@@ -531,7 +609,7 @@ public final class MainActivity extends Activity {
     private LinearLayout panel(LinearLayout parent, boolean hero) {
         LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(20), dp(20), dp(20), dp(20));
-        GradientDrawable background = hero ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff6b42ca, 0xff996cf5}) : rounded(Color.WHITE, 24);
+        GradientDrawable background = hero ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff6b42ca, 0xff996cf5}) : rounded(SURFACE, 24);
         background.setCornerRadius(dp(24)); view.setBackground(background);
         parent.addView(view, new LinearLayout.LayoutParams(-1, -2)); return view;
     }
@@ -548,7 +626,7 @@ public final class MainActivity extends Activity {
     private void button(LinearLayout parent, String label, Runnable action, boolean enabled, boolean primary) {
         Button view = new Button(this); view.setText(label); view.setAllCaps(false); view.setTextSize(14);
         view.setTextColor(primary ? VIOLET : INK); view.setGravity(Gravity.CENTER);
-        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x228758f4), rounded(primary ? Color.WHITE : 0xfff2edf9, 14), null));
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x228758f4), rounded(primary ? Color.WHITE : BUTTON, 14), null));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(50)); params.topMargin = dp(8);
         parent.addView(view, params); view.setEnabled(enabled); view.setAlpha(enabled ? 1f : .45f);
         view.setOnClickListener(clicked -> action.run());

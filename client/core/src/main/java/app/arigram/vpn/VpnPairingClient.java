@@ -59,6 +59,7 @@ final class VpnPairingClient {
         private Access(String origin, String token) { this.origin = origin; this.token = token; }
 
         byte[] encode() { return (origin + "\n" + token).getBytes(StandardCharsets.US_ASCII); }
+        String tokenDigest() throws IOException { return digest(token); }
 
         static Access decode(byte[] payload) throws IOException {
             if (payload.length > 345) throw new IOException();
@@ -66,6 +67,17 @@ final class VpnPairingClient {
             if (parts.length != 2 || !parts[1].matches(SECRET_PATTERN)) throw new IOException();
             return new Access(origin(parts[0]), parts[1]);
         }
+    }
+
+    Access prepareCloudAccess() { return new Access(origin, secret()); }
+
+    /** Separate capability on a fixed Cloud-only route set. No VPN bearer scope is expanded. */
+    Reply cloudRequest(String method, String operation, JsonObject body, Access access) throws IOException {
+        if (!(operation.equals("requests") && method.equals("POST"))
+                && !(operation.equals("access") && (method.equals("GET") || method.equals("DELETE")))
+                && !(operation.equals("settings") && (method.equals("GET") || method.equals("PUT")))) throw new IOException();
+        if (access == null) throw new IOException();
+        return request(method, "/v1/cloud/native/" + operation, body, access);
     }
 
     static final class Pairing {
@@ -242,7 +254,7 @@ final class VpnPairingClient {
             if (retryHeader != null && retryHeader.matches("[0-9]{1,9}")) retry = Integer.parseInt(retryHeader);
             String result = "";
             if (status == 200 || status == 201 || (status == 503 && method.equals("GET"))
-                    || (status == 202 && path.equals(PAIR + "/cancel"))) {
+                    || (status == 202 && (path.equals(PAIR + "/cancel") || path.equals("/v1/cloud/native/access")))) {
                 if (connection.getContentLengthLong() > VpnSubscription.MAX_BYTES) throw new IOException();
                 try (InputStream input = status == 503 ? connection.getErrorStream() : connection.getInputStream()) {
                     if (input == null) throw new IOException();
@@ -290,7 +302,7 @@ final class VpnPairingClient {
         return ((Long) value).intValue();
     }
 
-    private static final class Reply {
+    static final class Reply {
         final int status, retry;
         final String body;
 

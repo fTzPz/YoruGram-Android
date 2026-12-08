@@ -59,7 +59,7 @@ final class AndroidAutoConnect implements VpnAutoConnect.Tunnel {
         model.arm(selected);
     }
 
-    private String binding(VpnAutoConnectPlan.Kind kind) {
+    String binding(VpnAutoConnectPlan.Kind kind) {
         if (kind == VpnAutoConnectPlan.Kind.ACCOUNT) return runtime.account.identityBinding();
         String value;
         if (kind == VpnAutoConnectPlan.Kind.WIREGUARD) value = runtime.profile == null ? null : runtime.profile.toWgQuickString();

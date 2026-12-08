@@ -9,6 +9,10 @@ import com.wireguard.android.backend.Statistics;
 import com.wireguard.android.backend.Tunnel;
 import com.wireguard.config.Config;
 import com.wireguard.config.Peer;
+import com.wireguard.config.InetNetwork;
+import java.net.InetAddress;
+import java.util.HashSet;
+import java.util.Set;
 import java.io.InputStream;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -29,10 +33,11 @@ final class VpnRuntime implements Tunnel {
     final RealityConnection reality;
     final NativeVpnAccount account;
     final AndroidAutoConnect auto;
+    final AndroidSmartConnect smart;
     private boolean deferredStop;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Context context;
-    private final VpnSubscriptionStore store, routingStore, wireGuardStore;
+    private final VpnSubscriptionStore store, routingStore, wireGuardStore, pathHealthStore;
     private GoBackend backend;
     Config profile;
     boolean up, busy, checking;
@@ -41,6 +46,9 @@ final class VpnRuntime implements Tunnel {
     boolean wireGuardStorageBusy = true, savedWireGuardUnreadable;
     String routingError, shieldReport;
     int freshPeers = -1;
+    VpnPathHealth wireGuardHealth;
+    String wireGuardProbeOrigin = "";
+    boolean pathHealthBusy = true;
     String wireGuardError;
     String subscriptionStorageError;
     boolean savedSubscriptionUnreadable;
@@ -54,6 +62,17 @@ final class VpnRuntime implements Tunnel {
         store = new VpnSubscriptionStore(context);
         routingStore = VpnSubscriptionStore.routing(context);
         wireGuardStore = VpnSubscriptionStore.wireGuard(context);
+        pathHealthStore = VpnSubscriptionStore.pathHealth(context);
+        worker.execute(() -> {
+            byte[] payload = null;
+            try {
+                payload = pathHealthStore.loadPayload();
+                String origin = payload == null ? "" : VpnPairingClient.origin(new String(payload, StandardCharsets.UTF_8));
+                ui.post(() -> { wireGuardProbeOrigin = origin; pathHealthBusy = false; changed(); });
+            } catch (Exception e) {
+                ui.post(() -> { pathHealthBusy = false; wireGuardError = "Адрес HTTPS-проверки недоступен. Укажи его заново; передача данных пока не проверяется."; changed(); });
+            } finally { if (payload != null) Arrays.fill(payload, (byte) 0); }
+        });
         worker.execute(() -> {
             byte[] payload = null;
             try {
@@ -98,25 +117,43 @@ final class VpnRuntime implements Tunnel {
             } finally { if (payload != null) Arrays.fill(payload, (byte) 0); }
         });
         auto = BuildConfig.ARIVPN_EXPERIMENTAL_ALWAYS_ON ? new AndroidAutoConnect(context, this, worker) : null;
+        smart = auto == null ? null : new AndroidSmartConnect(context, this);
     }
     @Override public String getName() { return "AriVPN"; }
     @Override public void onStateChange(State state) {
-        ui.post(() -> { up = state == State.UP; if (!up) freshPeers = -1; changed(); });
+        ui.post(() -> {
+            up = state == State.UP;
+            if (!up) freshPeers = -1;
+            if (wireGuardHealth != null) wireGuardHealth.stop();
+            wireGuardHealth = null;
+            if (up && !deferredStop && profile != null && !wireGuardProbeOrigin.isEmpty()) {
+                try {
+                    Set<InetAddress> addresses = new HashSet<>();
+                    for (InetNetwork address : profile.getInterface().getAddresses()) addresses.add(address.getAddress());
+                    wireGuardHealth = new VpnPathHealth(AndroidVpnProbe.dispatch(ui),
+                            new AndroidVpnProbe(context, wireGuardProbeOrigin, addresses), this::changed);
+                    wireGuardHealth.start();
+                } catch (Exception e) { wireGuardError = "HTTPS-проверка через WireGuard недоступна."; }
+            }
+            changed();
+        });
     }
     void changed() {
         if (account != null && !account.busy && account.signedInOrigin() == null) stopAccountTunnel();
         if (deferredStop && up && !busy) connect(false);
         if (auto != null) auto.changed();
+        if (smart != null) smart.model.observe();
         if (observer != null) observer.run();
     }
 
     private void stopAccountTunnel() {
-        if (reality.accountTunnel) reality.stop();
+        if (reality.accountTunnel) { if (smart != null) smart.model.stop(); reality.stop(); }
         if (auto != null && auto.model.enabled() && !auto.model.busy()
                 && auto.model.kind() == VpnAutoConnectPlan.Kind.ACCOUNT) auto.model.stop(null);
     }
 
     void closeAccount(boolean revoke) {
+        if (smart != null) smart.model.stop();
         String identity = account.identityBinding();
         Runnable close = () -> account.closeWhenIdle(revoke, identity);
         if (auto != null && (auto.model.busy() || auto.model.unreadable
@@ -126,7 +163,9 @@ final class VpnRuntime implements Tunnel {
 
     void clearDeferredStop() { deferredStop = false; }
     void stopAllDirect() {
+        if (smart != null) smart.model.stop();
         deferredStop = true;
+        if (wireGuardHealth != null) wireGuardHealth.stop();
         reality.stop();
         if (up && !busy) connect(false);
     }
@@ -247,8 +286,9 @@ final class VpnRuntime implements Tunnel {
     }
 
     void connect(boolean connect) {
-        if (busy || (connect && (profile == null || wireGuardStorageBusy || routing == null || routingBusy || reality.active() || reality.busy()))) return;
+        if (busy || (connect && (profile == null || wireGuardStorageBusy || pathHealthBusy || routing == null || routingBusy || reality.active() || reality.busy()))) return;
         if (connect) clearDeferredStop();
+        else if (wireGuardHealth != null) wireGuardHealth.stop();
         Config selected = profile; VpnRoutingPolicy selectedScope = routing;
         busy = true; wireGuardError = null; changed();
         worker.execute(() -> {
@@ -264,6 +304,23 @@ final class VpnRuntime implements Tunnel {
                             : "Не удалось подтвердить остановку. Проверь VPN в настройках Android.";
                     busy = false; changed();
                 });
+            }
+        });
+    }
+
+    void setWireGuardProbeOrigin(String input) {
+        if (up || busy || pathHealthBusy || reality.active() || reality.busy()) return;
+        final String origin;
+        try { origin = input.isEmpty() ? "" : VpnPairingClient.origin(input); }
+        catch (Exception e) { wireGuardError = "Нужен доверенный HTTPS-адрес кабинета без пути, токена и параметров."; changed(); return; }
+        pathHealthBusy = true; wireGuardError = null; changed();
+        worker.execute(() -> {
+            try {
+                if (origin.isEmpty()) pathHealthStore.remove();
+                else pathHealthStore.savePayload(origin.getBytes(StandardCharsets.UTF_8));
+                ui.post(() -> { wireGuardProbeOrigin = origin; pathHealthBusy = false; changed(); });
+            } catch (Exception e) {
+                ui.post(() -> { pathHealthBusy = false; wireGuardError = "Не удалось сохранить адрес HTTPS-проверки."; changed(); });
             }
         });
     }

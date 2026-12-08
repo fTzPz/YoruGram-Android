@@ -1,4 +1,5 @@
 .deps/
 .gradle/
-**/build/
+# Build outputs may be placed on a separate local volume via a directory link.
+**/build
 local.properties

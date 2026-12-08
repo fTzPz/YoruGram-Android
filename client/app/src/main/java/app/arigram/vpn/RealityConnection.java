@@ -17,7 +17,11 @@ final class RealityConnection implements ServiceConnection {
     private final Context context;
     private final Runnable changed;
     private boolean bound;
-    boolean accountTunnel;
+    private final VpnControlEpoch epoch = new VpnControlEpoch();
+    boolean accountTunnel, lockdown, userStop;
+    long latencyMillis = -1, checkedAtMillis;
+    int healthFailures;
+    String nodeId = "";
     String state = "CHECKING", error = "", node = "";
     private final Messenger observer = new Messenger(new Handler(Looper.getMainLooper(), this::message));
 
@@ -32,7 +36,8 @@ final class RealityConnection implements ServiceConnection {
         if (!bound) { state = "FAILED"; error = "ENGINE_UNAVAILABLE"; }
     }
 
-    boolean active() { return state.equals("TUN_RUNNING") || state.equals("HTTPS_VERIFIED"); }
+    boolean active() { return state.equals("TUN_RUNNING") || state.equals("HTTPS_VERIFIED")
+            || state.equals("DEGRADED") || state.equals("HEALTH_CHECKING"); }
     boolean busy() { return state.equals("CHECKING") || state.equals("STARTING") || state.equals("STOPPING"); }
 
     void start(VpnSubscription subscription, String id, String probeOrigin, boolean fromAccount, VpnRoutingPolicy routing) {
@@ -40,16 +45,22 @@ final class RealityConnection implements ServiceConnection {
     }
 
     void start(VpnSubscription subscription, String id, String probeOrigin, boolean fromAccount, VpnRoutingPolicy routing, boolean automatic) {
+        start(subscription, id, probeOrigin, fromAccount, routing, automatic, false);
+    }
+
+    void start(VpnSubscription subscription, String id, String probeOrigin, boolean fromAccount, VpnRoutingPolicy routing, boolean automatic, boolean requireLockdown) {
         if (active() || busy()) return;
         try {
             if (subscription.isExpired(System.currentTimeMillis() / 1000)) throw new VpnInputException(VpnInputException.Code.EXPIRED);
             if (routing == null) throw new VpnInputException(VpnInputException.Code.ROUTING_UNAVAILABLE);
             String profile = subscription.selectedDocument(id);
+            epoch.start(Math.max(1, android.os.SystemClock.elapsedRealtimeNanos()));
             if (!bound) bind();
-            state = "STARTING"; error = ""; accountTunnel = fromAccount; changed.run();
+            state = "STARTING"; error = ""; accountTunnel = fromAccount; userStop = false;
+            latencyMillis = -1; checkedAtMillis = 0; healthFailures = 0; nodeId = id; changed.run();
             Intent intent = new Intent(context, RealityVpnService.class).setAction(RealityVpnService.START)
-                    .putExtra("profile", profile).putExtra("probe_origin", probeOrigin).putExtra("account_tunnel", fromAccount)
-                    .putExtra("routing", routing.encode()).putExtra("automatic", automatic);
+                    .putExtra("request_id", epoch.request()).putExtra("profile", profile).putExtra("probe_origin", probeOrigin).putExtra("account_tunnel", fromAccount)
+                    .putExtra("routing", routing.encode()).putExtra("automatic", automatic).putExtra("require_lockdown", requireLockdown);
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent); else context.startService(intent);
         } catch (Exception e) {
             state = "FAILED"; error = e instanceof VpnInputException ? ((VpnInputException) e).code.name() : "ENGINE_UNAVAILABLE";
@@ -58,17 +69,30 @@ final class RealityConnection implements ServiceConnection {
     }
 
     void stop() {
+        userStop = true; epoch.stop();
         if (!active() && !state.equals("STARTING") && !state.equals("WAITING_RESTORE")) return;
         state = "STOPPING"; changed.run();
-        try { context.startService(new Intent(context, RealityVpnService.class).setAction(RealityVpnService.STOP)); }
+        try { context.startService(new Intent(context, RealityVpnService.class).setAction(RealityVpnService.STOP).putExtra("request_id", epoch.request())); }
         catch (RuntimeException e) { state = "FAILED"; error = "ENGINE_UNAVAILABLE"; changed.run(); }
+    }
+
+    void switchUnderLockdown() {
+        if (!active() || !lockdown || !BuildConfig.ARIVPN_EXPERIMENTAL_ALWAYS_ON) return;
+        try { context.startService(new Intent(context, RealityVpnService.class).setAction(RealityVpnService.SWITCH).putExtra("request_id", epoch.request())); }
+        catch (RuntimeException e) { error = "ENGINE_UNAVAILABLE"; changed.run(); }
     }
 
     private boolean message(Message message) {
         if (message.what != RealityVpnService.UPDATE) return false;
         Bundle data = message.getData();
+        long incomingRequest = data.getLong("request_id", 0);
+        String incoming = data.getString("state", "FAILED");
+        if (!epoch.accept(incomingRequest, incoming, data.getBoolean("user_stop"))) return true;
         state = data.getString("state", "FAILED"); error = data.getString("error", ""); node = data.getString("node", "");
-        accountTunnel = data.getBoolean("account_tunnel");
+        accountTunnel = data.getBoolean("account_tunnel"); lockdown = data.getBoolean("lockdown");
+        userStop = userStop || data.getBoolean("user_stop"); nodeId = data.getString("node_id", "");
+        latencyMillis = data.getLong("latency_ms", -1); checkedAtMillis = data.getLong("checked_at_ms", 0);
+        healthFailures = data.getInt("health_failures", 0);
         changed.run(); return true;
     }
 

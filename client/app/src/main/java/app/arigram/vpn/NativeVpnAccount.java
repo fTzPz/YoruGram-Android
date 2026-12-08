@@ -139,6 +139,7 @@ final class NativeVpnAccount {
     boolean cancelling() { return attempt != null && attempt.cancelled; }
 
     String signedInOrigin() { return access == null ? null : access.origin; }
+    VpnPairingClient.Access cloudRequestAccess() { return attempt == null && !unreadable ? access : null; }
     String identityBinding() {
         if (access == null) return null;
         byte[] value = access.encode();
