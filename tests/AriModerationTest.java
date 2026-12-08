@@ -28,6 +28,11 @@ public final class AriModerationTest {
         expect("user@t.me/+token", "", true, Status.CHECKED, false);
         expect("https://not-t.me/+token", "", true, Status.CHECKED, false);
         expect("https://t.me/+", "", true, Status.CHECKED, false);
+        expect("https://t.me/+12025550180", "", true, Status.CHECKED, false);
+        expect("(t.me/+12025550180?text=hello&profile)", "", true, Status.CHECKED, false);
+        expect("https://t.me/+12025550180 https://t.me/+123_token", "", true, Status.CHECKED, true);
+        expect("https://t.me/joinchat/12345", "", true, Status.CHECKED, true);
+        expect("tg://join?invite=12345", "", true, Status.CHECKED, true);
         expect("https://t.me/+token", "token", false, Status.CHECKED, false, "token");
         expect("text", "\n\u00a0\n", false, Status.NO_RULES, false);
         expect("\u00a0 \n", "rule", true, Status.INVALID_TEXT, false);
@@ -46,7 +51,7 @@ public final class AriModerationTest {
         expect("text", null, true, Status.INVALID_RULES, false);
         expect("a\u200Db", "ab", false, Status.CHECKED, false);
         expect("t.me/+\u200Btoken", "", true, Status.CHECKED, false);
-        System.out.println("38 offline moderation checks passed");
+        System.out.println("43 offline moderation checks passed");
     }
 
     private static void expect(String text, String rules, boolean checkInvites,
