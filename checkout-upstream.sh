@@ -22,6 +22,8 @@ git -C "$destination" apply --check "$root/patches/pilot.patch"
 git -C "$destination" apply "$root/patches/pilot.patch"
 git -C "$destination" apply --check "$root/patches/chat-guard.patch"
 git -C "$destination" apply "$root/patches/chat-guard.patch"
+git -C "$destination" apply --check "$root/patches/arimoderation.patch"
+git -C "$destination" apply "$root/patches/arimoderation.patch"
 git -C "$destination" diff --check
 if [[ "${2:-}" == "--submodules" ]]; then
     git -C "$destination" submodule update --init --recursive
