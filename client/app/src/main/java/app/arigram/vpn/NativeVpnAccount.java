@@ -26,11 +26,12 @@ final class NativeVpnAccount {
 
     private final Dispatch ui;
     private final Executor worker;
-    private final Credentials store;
+    private final Credentials store, journal;
     private final Clients clients;
     private final Runnable changed, stopTunnel;
     private final Runnable pollTask = this::poll;
     private final Runnable refreshTask = this::refresh;
+    private final Runnable recoveryTask = this::retryRecovery;
     private VpnPairingClient client;
     private VpnPairingClient.Access access;
     private Attempt attempt;
@@ -39,7 +40,8 @@ final class NativeVpnAccount {
         boolean expired;
         VpnPairingClient client;
         VpnPairingClient.Pairing request;
-        boolean storageAttempted;
+        boolean storageAttempted, journalSaved, networkAttempted, storageFailed;
+        VpnPairingClient.Recovery recovery;
     }
     VpnPairingClient.Pairing pairing;
     private long deadline, nextStart, nextRefresh;
@@ -51,15 +53,18 @@ final class NativeVpnAccount {
     String message;
 
     NativeVpnAccount(Context context, Runnable changed, Runnable stopTunnel) {
-        this(androidDispatch(), Executors.newSingleThreadExecutor(), androidCredentials(context),
+        this(androidDispatch(), Executors.newSingleThreadExecutor(),
+                androidCredentials(VpnSubscriptionStore.nativeAccess(context)),
+                androidCredentials(VpnSubscriptionStore.nativeRecovery(context)),
                 VpnPairingClient::new, changed, stopTunnel);
     }
 
-    NativeVpnAccount(Dispatch ui, Executor worker, Credentials store, Clients clients,
+    NativeVpnAccount(Dispatch ui, Executor worker, Credentials store, Credentials journal, Clients clients,
             Runnable changed, Runnable stopTunnel) {
         this.ui = ui;
         this.worker = worker;
         this.store = store;
+        this.journal = journal;
         this.clients = clients;
         this.changed = changed;
         this.stopTunnel = stopTunnel;
@@ -76,8 +81,7 @@ final class NativeVpnAccount {
         };
     }
 
-    private static Credentials androidCredentials(Context context) {
-        VpnSubscriptionStore storage = VpnSubscriptionStore.nativeAccess(context);
+    private static Credentials androidCredentials(VpnSubscriptionStore storage) {
         return new Credentials() {
             public byte[] load() throws Exception { return storage.loadPayload(); }
             public void save(byte[] payload) throws Exception { storage.savePayload(payload); }
@@ -88,6 +92,27 @@ final class NativeVpnAccount {
     private void restore() {
         byte[] payload = null;
         try {
+            // A recovery journal always wins over a saved token, including a token written
+            // just before the process died. Never reopen an unfinished/canceled exchange.
+            payload = journal.load();
+            if (payload != null) {
+                VpnPairingClient.Recovery recovery = VpnPairingClient.Recovery.decode(payload);
+                Attempt pending = new Attempt();
+                pending.client = clients.open(recovery.access.origin);
+                pending.request = recovery.pairing;
+                pending.recovery = recovery;
+                pending.cancelled = true;
+                pending.journalSaved = true;
+                pending.networkAttempted = true;
+                pending.storageAttempted = true;
+                ui.post(() -> {
+                    attempt = pending;
+                    client = pending.client;
+                    message = "Завершаем отзыв, прерванный закрытием приложения…";
+                    cancelRemote(pending);
+                });
+                return;
+            }
             payload = store.load();
             VpnPairingClient.Access saved = payload == null ? null : VpnPairingClient.Access.decode(payload);
             VpnPairingClient restored = saved == null ? null : clients.open(saved.origin);
@@ -102,7 +127,7 @@ final class NativeVpnAccount {
             ui.post(() -> {
                 unreadable = true;
                 busy = false;
-                message = "Не удалось открыть сохранённый вход. Удали запись или отзови устройство в кабинете.";
+                message = "Не удалось открыть сохранённый вход или журнал отзыва. Проверь профиль в кабинете перед удалением записи.";
                 changed.run();
             });
         } finally {
@@ -114,6 +139,13 @@ final class NativeVpnAccount {
     boolean cancelling() { return attempt != null && attempt.cancelled; }
 
     String signedInOrigin() { return access == null ? null : access.origin; }
+    String identityBinding() {
+        if (access == null) return null;
+        byte[] value = access.encode();
+        try { return VpnIntegrity.sha256(new java.io.ByteArrayInputStream(value)); }
+        catch (IOException e) { return null; }
+        finally { Arrays.fill(value, (byte) 0); }
+    }
     String accountOrigin() { return client == null ? null : client.origin; }
     VpnSubscription.Node selected() { return catalog == null ? null : catalog.find(selectedId); }
     boolean canConnect() { return !busy && ready && catalog != null && !catalog.isExpired(System.currentTimeMillis() / 1000); }
@@ -138,7 +170,19 @@ final class NativeVpnAccount {
             if (pending.cancelled) { discard(pending, false); return; }
             try {
                 pending.client = clients.open(origin);
-                pending.request = pending.client.start("AriVPN Android");
+                pending.request = pending.client.prepare();
+                pending.recovery = VpnPairingClient.Recovery.pairing(pending.request);
+                // The proof and proposed token must survive death before the first POST.
+                try {
+                    journal.save(pending.recovery.encode());
+                    pending.journalSaved = true;
+                } catch (Exception e) {
+                    discard(pending, true);
+                    return;
+                }
+                if (pending.cancelled) { discard(pending, false); return; }
+                pending.networkAttempted = true;
+                pending.request = pending.client.start("AriVPN Android", pending.request);
                 ui.post(() -> {
                     if (attempt != pending) return;
                     client = pending.client;
@@ -150,69 +194,88 @@ final class NativeVpnAccount {
                     changed.run();
                     pollAfter(pairing.interval);
                 });
-            } catch (VpnPairingClient.Failure e) {
-                ui.post(() -> {
-                    if (attempt != pending) return;
-                    attempt = null;
-                    if (pending.cancelled) finish("Вход отменён.");
-                    else if (e.status == 429) {
-                        nextStart = ui.elapsedRealtime() + Math.max(e.retryAfter, 3) * 1000L;
-                        finish("Слишком много попыток. Повтори вход после паузы.");
-                    } else finish("Сервер не выдал код входа. Проверь доступность кабинета.");
-                });
             } catch (IOException e) {
-                ui.post(() -> {
-                    if (attempt != pending) return;
-                    attempt = null;
-                    finish(pending.cancelled ? "Вход отменён." : "Не удалось получить код. Проверь адрес и подключение.");
-                });
+                if (e instanceof VpnPairingClient.Failure && ((VpnPairingClient.Failure) e).status == 429) {
+                    int retry = Math.max(((VpnPairingClient.Failure) e).retryAfter, 3);
+                    ui.post(() -> nextStart = ui.elapsedRealtime() + retry * 1000L);
+                }
+                // A failed/lost start reply is not proof that the server did not create it.
+                discard(pending, false);
             }
         });
     }
 
     void cancel() {
         Attempt pending = attempt;
-        if (pending == null || pending.cancelled) return;
+        if (pending == null) return;
+        if (pending.cancelled) {
+            if (!busy) cancelRemote(pending);
+            return;
+        }
         pending.cancelled = true;
         ui.removeCallbacks(pollTask);
         pairing = null;
         message = "Отменяем вход и проверяем отзыв на сервере…";
         // If a request is running, its callback performs cleanup on the same serial worker.
-        // Do not admit a replacement attempt until a possible protected write is removed.
         if (!busy) cancelRemote(pending);
         else changed.run();
     }
 
+    private void retryRecovery() {
+        if (attempt != null && attempt.cancelled && !busy) cancelRemote(attempt);
+    }
+
     private void cancelRemote(Attempt pending) {
+        ui.removeCallbacks(recoveryTask);
         busy = true;
         changed.run();
         worker.execute(() -> discard(pending, false));
     }
 
-    /** Serial worker only. Cancellation by proof also closes a grant whose exchange reply was lost. */
+    /** Serial worker. Keep the durable journal until both revocation and cleanup are confirmed. */
     private void discard(Attempt pending, boolean storageFailed) {
-        boolean localRemoved = true;
-        if (pending.storageAttempted) {
-            try { store.remove(); } catch (Exception e) { localRemoved = false; }
+        pending.cancelled = true;
+        pending.storageFailed |= storageFailed;
+        if (pending.recovery != null && pending.networkAttempted && !pending.journalSaved) {
+            try { journal.save(pending.recovery.encode()); pending.journalSaved = true; }
+            catch (Exception e) { pending.storageFailed = true; }
         }
         boolean remoteCancelled = true;
-        if (pending.request != null) {
-            try { pending.client.cancel(pending.request); }
-            catch (IOException e) { remoteCancelled = false; }
+        if (pending.networkAttempted) {
+            try {
+                if (pending.request != null) pending.client.cancel(pending.request);
+                else pending.client.revoke(pending.recovery.access);
+            } catch (IOException e) { remoteCancelled = false; }
         }
-        boolean removed = localRemoved, confirmed = remoteCancelled;
+        boolean localRemoved = !pending.storageAttempted;
+        if (pending.storageAttempted && (pending.journalSaved || remoteCancelled)) {
+            try { store.remove(); localRemoved = true; }
+            catch (Exception e) { localRemoved = false; }
+        }
+        boolean journalRemoved = false;
+        if (remoteCancelled && localRemoved) {
+            try { journal.remove(); journalRemoved = true; }
+            catch (Exception e) { pending.journalSaved = true; }
+        }
+        boolean complete = remoteCancelled && localRemoved && journalRemoved;
+        boolean confirmed = remoteCancelled;
         ui.post(() -> {
             if (attempt != pending) return;
-            attempt = null;
             pairing = null;
-            unreadable = !removed;
-            if (!removed) finish("Не удалось удалить запись незавершённого входа. Повтори очистку и проверь профиль в кабинете.");
-            else if (!confirmed) finish(storageFailed
-                    ? "Не удалось сохранить вход. Проверь и отзови профиль в кабинете."
-                    : "Вход отменён на устройстве. Серверный отзыв не подтверждён: проверь и отзови профиль в кабинете.");
-            else if (storageFailed) finish("Не удалось сохранить вход. Серверная привязка отменена.");
+            if (pending.client != null) client = pending.client;
+            if (!complete) {
+                finish(!confirmed
+                        ? "Серверный отзыв не подтверждён. Повторим автоматически; можно повторить вручную или проверить профиль в кабинете."
+                        : "Серверный отзыв подтверждён, но очистка записи не завершена. Повторим автоматически; новый вход пока закрыт.");
+                ui.postDelayed(recoveryTask, 30_000);
+                return;
+            }
+            attempt = null;
+            unreadable = false;
+            if (pending.storageFailed) finish("Не удалось сохранить вход. Незавершённая привязка закрыта.");
             else if (pending.expired) finish("Код истёк. Серверная привязка закрыта. Запроси новый код входа.");
-            else finish(pending.request == null ? "Вход отменён." : "Вход отменён. Серверная привязка закрыта.");
+            else if (pending.recovery != null && pending.request == null) finish("Отзыв обработан. Сервер завершит доступ после подтверждения узла или истечения аренды.");
+            else finish(pending.networkAttempted ? "Вход отменён. Серверная привязка закрыта." : "Вход отменён.");
         });
     }
 
@@ -244,8 +307,9 @@ final class NativeVpnAccount {
                     if (pending.cancelled) { cancelRemote(pending); return; }
                     if (e.status == 404) {
                         pairing = null;
-                        attempt = null;
-                        finish("Код истёк, отозван или уже использован. Запроси новый код.");
+                        pending.cancelled = true;
+                        pending.expired = true;
+                        cancelRemote(pending);
                     } else {
                         if (e.status == 202) finish("Ждём подтверждения в кабинете.");
                         else if (e.status == 409) finish("Достигнут лимит профилей. Отзови старый профиль в кабинете.");
@@ -273,9 +337,25 @@ final class NativeVpnAccount {
                     if (pending.cancelled) { cancelRemote(pending); return; }
                     pairing = null;
                     attempt = null;
+                    // This UI transition commits the login. Cancellation can no longer target
+                    // this attempt; logout stays disabled until journal deletion is durable.
                     access = registered;
-                    busy = false;
-                    refresh();
+                    message = "Завершаем защищённое сохранение входа…";
+                    changed.run();
+                    worker.execute(() -> {
+                        try {
+                            journal.remove();
+                            ui.post(() -> { busy = false; refresh(); });
+                        } catch (Exception e) {
+                            ui.post(() -> {
+                                access = null;
+                                pending.cancelled = true;
+                                attempt = pending;
+                                message = "Не удалось завершить сохранение. Закрываем привязку…";
+                                cancelRemote(pending);
+                            });
+                        }
+                    });
                 });
             } catch (Exception e) {
                 discard(pending, true);
@@ -334,8 +414,16 @@ final class NativeVpnAccount {
         ui.postDelayed(refreshTask, delay);
     }
 
+    void closeWhenIdle(boolean revoke, String expectedIdentity) {
+        if (!java.util.Objects.equals(expectedIdentity, identityBinding())) return;
+        // A scheduled access refresh may start while the auto-connect OFF record is
+        // being committed. Keep that logout request, but never close a newer account.
+        if (busy) { ui.postDelayed(() -> closeWhenIdle(revoke, expectedIdentity), 100); return; }
+        close(revoke);
+    }
+
     void close(boolean revoke) {
-        if (busy || (access == null && !unreadable)) return;
+        if (busy || attempt != null || (access == null && !unreadable)) return;
         ui.removeCallbacks(refreshTask);
         nextRefresh = 0;
         VpnPairingClient verified = client;
@@ -348,25 +436,28 @@ final class NativeVpnAccount {
         stopTunnel.run();
         message = "Закрываем доступ на этом устройстве…";
         changed.run();
+        if (revoke && current != null) {
+            Attempt pending = new Attempt();
+            pending.cancelled = true;
+            pending.client = verified;
+            pending.storageAttempted = true;
+            pending.networkAttempted = true;
+            pending.recovery = VpnPairingClient.Recovery.revoke(current);
+            attempt = pending;
+            // discard writes the journal before erasing the access token or contacting the server.
+            worker.execute(() -> discard(pending, false));
+            return;
+        }
         worker.execute(() -> {
             boolean localRemoved;
-            try { store.remove(); localRemoved = true; }
+            try { store.remove(); journal.remove(); localRemoved = true; }
             catch (Exception e) { localRemoved = false; }
-            boolean requested = revoke && current != null;
-            boolean revocationConfirmed;
-            try {
-                if (requested) verified.revoke(current);
-                revocationConfirmed = true;
-            } catch (IOException e) { revocationConfirmed = false; }
             boolean removed = localRemoved;
-            boolean confirmed = revocationConfirmed;
             ui.post(() -> {
                 unreadable = !removed;
                 if (!removed) finish("Не удалось очистить сохранённый вход. Повтори очистку. Проверь устройство в кабинете.");
-                else if (!confirmed) finish("Локальный вход удалён. Отзови этот профиль в кабинете.");
-                else if (requested) finish("Запрос на отзыв обработан. Сервер завершит доступ после подтверждения узла или истечения аренды.");
                 else if (current != null) finish("Доступ отозван или истёк. Войди снова.");
-                else finish("Запись входа удалена.");
+                else finish("Локальная запись удалена. Если серверный отзыв не был подтверждён, проверь профиль в кабинете.");
             });
         });
     }

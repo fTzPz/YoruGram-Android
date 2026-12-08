@@ -33,6 +33,21 @@ public final class WireGuardProfileTest {
         require(appOnly.getInterface().getAddresses().size() == 2);
         require(appOnly.getInterface().getMtu().orElse(0) == 1280);
         require(appOnly.getPeers().equals(profile.getPeers()));
+        Config selectedApps = WireGuardProfile.route(profile, packageName,
+                VpnRoutingPolicy.of(VpnRoutingPolicy.Mode.INCLUDE, Set.of("com.example.browser", "org.telegram.messenger")));
+        require(selectedApps.getInterface().getIncludedApplications().equals(Set.of(packageName, "com.example.browser", "org.telegram.messenger")));
+        require(selectedApps.getInterface().getExcludedApplications().isEmpty());
+        Config excludedApps = WireGuardProfile.route(profile, packageName,
+                VpnRoutingPolicy.of(VpnRoutingPolicy.Mode.EXCLUDE, Set.of("com.example.browser")));
+        require(excludedApps.getInterface().getExcludedApplications().equals(Set.of("com.example.browser")));
+        require(excludedApps.getInterface().getIncludedApplications().isEmpty());
+        require(excludedApps.getPeers().equals(profile.getPeers()));
+        require(excludedApps.getInterface().getKeyPair().getPrivateKey().equals(profile.getInterface().getKeyPair().getPrivateKey()));
+        Config restored = read(profile.toWgQuickString());
+        require(restored.getInterface().getKeyPair().getPrivateKey().equals(profile.getInterface().getKeyPair().getPrivateKey()));
+        require(restored.getInterface().getAddresses().equals(profile.getInterface().getAddresses()));
+        require(restored.getInterface().getDnsServers().equals(profile.getInterface().getDnsServers()));
+        require(restored.getPeers().equals(profile.getPeers()));
         try {
             read(fixture.replace("Endpoint", "# Endpoint"));
             throw new AssertionError("Profile without an endpoint was accepted");
@@ -45,6 +60,6 @@ public final class WireGuardProfileTest {
         } catch (IOException expected) {
             System.out.println("Oversized profile rejected");
         }
-        System.out.println("Standalone WireGuard profile and both scopes passed");
+        System.out.println("Standalone WireGuard profile, all/own/selected/excluded scopes and key/peer preservation passed");
     }
 }

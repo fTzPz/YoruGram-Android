@@ -86,6 +86,36 @@ final class VpnPairingClient {
         }
     }
 
+    /** Encrypted local journal payload; no approval code or URL is needed to close an attempt. */
+    static final class Recovery {
+        private static final String HEADER = "ARIVPN-RECOVERY-1\n";
+        final Pairing pairing;
+        final Access access;
+
+        private Recovery(Pairing pairing, Access access) { this.pairing = pairing; this.access = access; }
+        static Recovery pairing(Pairing pairing) { return new Recovery(pairing, pairing.access); }
+        static Recovery revoke(Access access) { return new Recovery(null, access); }
+
+        byte[] encode() {
+            return (HEADER + (pairing == null ? "revoke\n" : "pair\n" + pairing.proof + "\n")
+                    + access.origin + "\n" + access.token).getBytes(StandardCharsets.US_ASCII);
+        }
+
+        static Recovery decode(byte[] payload) throws IOException {
+            if (payload.length > 420) throw new IOException();
+            for (byte value : payload) if (value < 0) throw new IOException();
+            String value = new String(payload, StandardCharsets.US_ASCII);
+            if (!value.startsWith(HEADER)) throw new IOException();
+            String[] parts = value.substring(HEADER.length()).split("\n", -1);
+            if (parts.length == 3 && parts[0].equals("revoke")) {
+                return revoke(Access.decode((parts[1] + "\n" + parts[2]).getBytes(StandardCharsets.US_ASCII)));
+            }
+            if (parts.length != 4 || !parts[0].equals("pair") || !parts[1].matches(SECRET_PATTERN)) throw new IOException();
+            Access access = Access.decode((parts[2] + "\n" + parts[3]).getBytes(StandardCharsets.US_ASCII));
+            return pairing(new Pairing(null, null, 0, 0, parts[1], access));
+        }
+    }
+
     static final class Failure extends IOException {
         final int status;
         final int retryAfter;
@@ -98,12 +128,21 @@ final class VpnPairingClient {
     }
 
     Pairing start(String deviceName) throws IOException {
-        String proof = secret(), token = secret();
+        return start(deviceName, prepare());
+    }
+
+    Pairing prepare() {
+        return new Pairing(null, null, 0, 0, secret(), new Access(origin, secret()));
+    }
+
+    /** Caller durably saves Recovery.pairing(prepared) before making this network request. */
+    Pairing start(String deviceName, Pairing prepared) throws IOException {
+        if (!origin.equals(prepared.access.origin) || prepared.code != null) throw new IOException();
         JsonObject body = new JsonObject();
         body.addProperty("name", deviceName);
         body.addProperty("platform", "android");
-        body.addProperty("proof_digest", digest(proof));
-        body.addProperty("token_digest", digest(token));
+        body.addProperty("proof_digest", digest(prepared.proof));
+        body.addProperty("token_digest", digest(prepared.access.token));
         Reply reply = request("POST", PAIR, body, null);
         if (reply.status != 201) throw reply.failure();
         Map<String, Object> response = VpnSubscription.strictObject(reply.body, "code", "verification_url", "expires_in", "interval");
@@ -113,7 +152,7 @@ final class VpnPairingClient {
                 || !verificationUrl.equals(response.get("verification_url"))) throw new IOException();
         int expiresIn = seconds(response.get("expires_in"), 300);
         int interval = seconds(response.get("interval"), expiresIn);
-        return new Pairing((String) code, verificationUrl, expiresIn, interval, proof, new Access(origin, token));
+        return new Pairing((String) code, verificationUrl, expiresIn, interval, prepared.proof, prepared.access);
     }
 
     Access exchange(Pairing pairing) throws IOException {

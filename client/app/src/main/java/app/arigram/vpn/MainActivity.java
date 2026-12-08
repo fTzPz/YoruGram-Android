@@ -26,6 +26,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.text.DateFormat;
 import java.util.Date;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeMap;
+import java.util.HashSet;
+import android.content.pm.ResolveInfo;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -84,6 +89,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume(); runtime.observer = renderListener;
+        if (runtime.auto != null) runtime.auto.resumeFromUser();
         render();
         runtime.ui.removeCallbacks(tick); tick.run();
     }
@@ -94,7 +100,7 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
-    private boolean locked() { return runtime.up || runtime.busy || runtime.reality.active() || runtime.reality.busy() || awaitingPermission; }
+    private boolean locked() { return runtime.up || runtime.busy || runtime.reality.active() || runtime.reality.busy() || runtime.routingBusy || runtime.wireGuardStorageBusy || (runtime.auto != null && (runtime.auto.model.enabled() || runtime.auto.model.busy())) || awaitingPermission; }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private void render() {
@@ -150,6 +156,8 @@ public final class MainActivity extends Activity {
         if (!runtime.reality.error.isEmpty()) warning(content, error(runtime.reality.error));
         if (runtime.wireGuardError != null) warning(content, runtime.wireGuardError);
 
+        renderRouting();
+        if (runtime.auto != null) renderAutoConnect();
         renderAccount();
 
         space(content, 18);
@@ -216,16 +224,95 @@ public final class MainActivity extends Activity {
         text(wireguard, runtime.profile == null ? "Файл .conf от разрешённого сервера."
                 : "Профиль загружен · пиров: " + runtime.profile.getPeers().size(), 13, MUTED, false);
         button(wireguard, "Импортировать WireGuard", () -> openFile(FILE_WIREGUARD), !locked(), false);
-        if (runtime.profile != null) button(wireguard, "Забыть профиль WireGuard", () -> {
-            runtime.profile = null; runtime.wireGuardError = null; render();
-        }, !locked(), false);
-        text(wireguard, "WireGuard применяет маршруты профиля ко всем приложениям. Перед сменой протокола отключи текущий туннель.", 12, MUTED, false);
+        if (runtime.profile != null || runtime.savedWireGuardUnreadable) button(wireguard, "Удалить профиль WireGuard", () -> new AlertDialog.Builder(this)
+                .setTitle("Удалить WireGuard?").setMessage("Зашифрованный профиль и локальный ключ хранения будут удалены. Серверный peer отзывается у владельца узла.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Удалить", (dialog, which) -> runtime.forgetWireGuard()).show(), !locked(), false);
+        text(wireguard, "WireGuard применяет маршруты профиля к выбранной выше области приложений. Перед сменой протокола отключи текущий туннель.", 12, MUTED, false);
         space(content, 20);
-        text(content, "Подписка сохраняется в зашифрованном виде. Профиль WireGuard нужно импортировать заново после перезапуска приложения.", 12, MUTED, false);
+        text(content, "Подписка, правила приложений и WireGuard сохраняются зашифрованно под отдельными ключами. После перезапуска VPN включается только по твоей команде.", 12, MUTED, false);
         space(content, 8);
         text(content, "AriVPN " + getResources().getString(R.string.arivpn_version) + " · экспериментальная Android-сборка\nЯдро Xray 26.11.9 · WireGuard\nПроверка HTTPS не является тестом скорости, SLA или гарантией отсутствия утечек.", 11, MUTED, false);
         button(content, "Лицензии и исходники компонентов", this::showLicenses, true, false);
+        button(content, runtime.shieldBusy ? "AriShield: проверяем…" : "AriShield · проверить эту установку", runtime::inspectSecurity, !runtime.shieldBusy, false);
+        if (runtime.shieldReport != null) {
+            TextView report = text(content, runtime.shieldReport, 12, MUTED, false);
+            report.setTextIsSelectable(true);
+        }
         scroll.post(() -> scroll.scrollTo(0, scrollY));
+    }
+
+    private void renderRouting() {
+        space(content, 16);
+        LinearLayout panel = panel(content, false);
+        text(panel, "Какие приложения используют VPN", 17, INK, true);
+        VpnRoutingPolicy policy = runtime.routing;
+        String label = policy == null ? "Нужно выбрать область VPN" : policy.mode == VpnRoutingPolicy.Mode.ALL ? "Все приложения"
+                : (policy.mode == VpnRoutingPolicy.Mode.INCLUDE ? "Только выбранные: " : "Все, кроме выбранных: ") + policy.packages.size();
+        text(panel, label, 13, MUTED, false);
+        if (runtime.routingError != null) warning(panel, runtime.routingError);
+        button(panel, "Изменить область VPN", this::chooseRouting, !locked(), false);
+        text(panel, "Вне выбранной области трафик идёт напрямую. AriVPN остаётся внутри VPN для проверки HTTPS. Правила применяются при следующем подключении.", 12, MUTED, false);
+        if (runtime.auto == null) text(panel, "Постоянный VPN и блокировка трафика при отключении пока не доступны в этой сборке. После остановки туннеля обычная сеть восстанавливается.", 12, MUTED, false);
+    }
+
+    private void chooseRouting() {
+        new AlertDialog.Builder(this).setTitle("Область VPN")
+                .setItems(new String[]{"Все приложения", "Только выбранные приложения", "Все, кроме выбранных"}, (dialog, which) -> {
+                    if (which == 0) runtime.setRouting(VpnRoutingPolicy.all());
+                    else chooseRoutingApps(which == 1 ? VpnRoutingPolicy.Mode.INCLUDE : VpnRoutingPolicy.Mode.EXCLUDE);
+                }).setNegativeButton("Отмена", null).show();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void chooseRoutingApps(VpnRoutingPolicy.Mode mode) {
+        TreeMap<String, String> labels = new TreeMap<>();
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo item : getPackageManager().queryIntentActivities(launcher, 0)) {
+            if (item.activityInfo == null || item.activityInfo.packageName.equals(getPackageName())) continue;
+            String name = item.activityInfo.packageName;
+            labels.put(name, item.loadLabel(getPackageManager()).toString() + "\n" + name);
+        }
+        VpnRoutingPolicy previous = runtime.routing;
+        HashSet<String> selected = new HashSet<>();
+        if (previous != null && previous.mode == mode) selected.addAll(previous.packages);
+        for (String name : selected) labels.putIfAbsent(name, name + " (приложение недоступно)");
+        List<String> names = new ArrayList<>(labels.keySet());
+        if (names.isEmpty()) { toast("Доступных приложений нет. Установи нужное приложение и повтори выбор."); return; }
+        String[] displayed = new String[names.size()];
+        boolean[] checked = new boolean[names.size()];
+        for (int i = 0; i < names.size(); i++) { displayed[i] = labels.get(names.get(i)); checked[i] = selected.contains(names.get(i)); }
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(mode == VpnRoutingPolicy.Mode.INCLUDE ? "Используют VPN" : "Работают напрямую")
+                .setMultiChoiceItems(displayed, checked, (view, which, value) -> {
+                    if (value) selected.add(names.get(which)); else selected.remove(names.get(which));
+                }).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            try { runtime.setRouting(VpnRoutingPolicy.of(mode, selected)); dialog.dismiss(); }
+            catch (Exception e) { toast("Выбери от 1 до 100 приложений. Для всех приложений используй отдельный режим."); }
+        }));
+        dialog.show();
+    }
+
+    private void renderAutoConnect() {
+        space(content, 16);
+        LinearLayout panel = panel(content, false);
+        text(panel, "Автоподключение · испытательный режим", 17, INK, true);
+        VpnAutoConnect auto = runtime.auto.model;
+        text(panel, auto.enabled() ? "Выбранный профиль сохранён для восстановления" : "Автоподключение выключено", 13, MUTED, false);
+        if (auto.message != null) text(panel, auto.message, 12, MUTED, false);
+        text(panel, "Эта отдельная сборка требует приёмки на Android. В настройках системы отдельно включаются постоянный VPN и «Блокировать соединения без VPN». Исключённые из VPN приложения при системной блокировке теряют интернет. Приложение само не включает lockdown и не подтверждает отсутствие утечек.", 12, MUTED, false);
+        if (!auto.enabled()) button(panel, "Восстанавливать выбранное подключение", () -> {
+            try {
+                VpnAutoConnectPlan.Kind kind = !useReality ? VpnAutoConnectPlan.Kind.WIREGUARD
+                        : useAccount ? VpnAutoConnectPlan.Kind.ACCOUNT : VpnAutoConnectPlan.Kind.SUBSCRIPTION;
+                VpnSubscription.Node selected = useAccount ? runtime.account.selected() : runtime.subscriptions.selected();
+                runtime.auto.enable(kind, kind == VpnAutoConnectPlan.Kind.WIREGUARD ? "" : selected.id);
+            } catch (Exception e) { toast("Сначала подключи выбранный профиль вручную и подтверди разрешение Android, затем отключи его и повтори настройку."); }
+        }, !auto.busy() && !locked() && canConnectSelected(), false);
+        if (auto.enabled() || auto.unreadable) button(panel, "Остановить и забыть автоподключение", () -> auto.stop(null), true, false);
+        button(panel, "Настройки VPN Android", () -> {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_VPN_SETTINGS)); }
+            catch (RuntimeException e) { toast("Открой VPN в настройках Android вручную."); }
+        }, true, false);
     }
 
     private void renderAccount() {
@@ -241,7 +328,8 @@ public final class MainActivity extends Activity {
                 text(panel, "Введи этот код в кабинете " + account.accountOrigin() + ".", 13, MUTED, false);
                 button(panel, "Подтвердить в браузере", () -> openWebsite(pairing.verificationUrl), true, false);
             }
-            button(panel, "Отменить вход", account::cancel, !account.cancelling(), false);
+            button(panel, account.cancelling() ? "Повторить отзыв" : "Отменить вход", account::cancel,
+                    !account.cancelling() || !account.busy, false);
         } else if (account.signedInOrigin() != null) {
             text(panel, account.signedInOrigin(), 13, MUTED, false);
             if (account.catalog != null) {
@@ -259,10 +347,10 @@ public final class MainActivity extends Activity {
             button(panel, "Обновить серверы аккаунта", account::refresh, !account.busy, false);
             button(panel, "Выйти и отозвать профиль", () -> new AlertDialog.Builder(this).setTitle("Выйти из AriVPN?")
                     .setMessage("AriVPN отключит подключение аккаунта и запросит отзыв VPN-профиля в кабинете.")
-                    .setNegativeButton("Отмена", null).setPositiveButton("Выйти", (dialog, which) -> account.close(true)).show(),
+                    .setNegativeButton("Отмена", null).setPositiveButton("Выйти", (dialog, which) -> runtime.closeAccount(true)).show(),
                     !account.busy, false);
         } else if (account.unreadable) {
-            button(panel, "Удалить запись входа", () -> account.close(false), !account.busy, false);
+            button(panel, "Удалить запись входа", () -> runtime.closeAccount(false), !account.busy, false);
         } else {
             button(panel, "Войти через кабинет", this::chooseAccountOrigin, !account.busy && !locked(), false);
         }
@@ -304,14 +392,18 @@ public final class MainActivity extends Activity {
     }
 
     private boolean canConnectSelected() {
+        if (runtime.routing == null || runtime.routingBusy) return false;
         if (!useReality) return runtime.profile != null;
         if (useAccount) return runtime.account.canConnect();
         return runtime.subscriptions.canUse(System.currentTimeMillis() / 1000) && !runtime.subscriptionBusy();
     }
 
     private void toggleConnection() {
-        if (runtime.up) { runtime.connect(false); return; }
-        if (runtime.reality.active()) { runtime.reality.stop(); return; }
+        if (runtime.up || runtime.reality.active()) {
+            if (runtime.auto != null && runtime.auto.model.enabled()) runtime.auto.model.stop(null);
+            else runtime.stopAllDirect();
+            return;
+        }
         if (locked()) return;
         if (!canConnectSelected()) return;
         permissionForReality = useReality;
@@ -325,17 +417,18 @@ public final class MainActivity extends Activity {
 
     private void startSelected() {
         if (runtime.up || runtime.reality.active() || runtime.busy || runtime.reality.busy()) return;
+        runtime.clearDeferredStop();
         if (permissionForReality) {
             if (permissionForAccount) {
                 VpnSubscription.Node selected = runtime.account.selected();
                 if (selected != null && runtime.account.canConnect()) {
-                    runtime.reality.start(runtime.account.catalog, selected.id, runtime.account.signedInOrigin(), true);
+                    runtime.reality.start(runtime.account.catalog, selected.id, runtime.account.signedInOrigin(), true, runtime.routing);
                 }
             } else {
                 VpnSubscription.Node selected = runtime.subscriptions.selected();
                 if (selected != null && !runtime.subscriptionBusy() && runtime.subscriptions.canUse(System.currentTimeMillis() / 1000)) {
                     VpnSubscriptionSource source = runtime.subscriptions.source();
-                    runtime.reality.start(runtime.subscriptions.subscription(), selected.id, source == null ? "" : source.origin, false);
+                    runtime.reality.start(runtime.subscriptions.subscription(), selected.id, source == null ? "" : source.origin, false, runtime.routing);
                 }
             }
         } else runtime.connect(true);
@@ -429,6 +522,7 @@ public final class MainActivity extends Activity {
             case "NODES_PENDING": return "Серверы ещё не подтвердили доступ. Повтори обновление позже.";
             case "FETCH_FAILED": return "Не удалось загрузить подписку по защищённому соединению.";
             case "EXPIRED": return "Срок VPN-ссылки истёк. Обнови или перевыпусти её в кабинете.";
+            case "ROUTING_UNAVAILABLE": return "Не удалось применить правила приложений. Проверь список установленных приложений и выбери область VPN заново.";
             case "ENGINE_UNAVAILABLE": return "Не удалось подтвердить запуск VPN. Проверь сеть и системное разрешение.";
             default: return "Формат подписки не поддерживается или содержит недопустимые параметры.";
         }

@@ -10,8 +10,10 @@ trap 'rm -rf -- "$output"' EXIT
 umask 077
 java_bin="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 "$java_bin" com.sun.tools.javac.Main -source 17 -target 17 -cp "$1" -d "$output/classes" \
-    "$root"/core/src/main/java/app/arigram/vpn/*.java "$root/tests/VpnCoreTest.java"
+    "$root"/core/src/main/java/app/arigram/vpn/*.java "$root/tests/VpnCoreTest.java" "$root/tests/VpnRoutingTest.java" "$root/tests/VpnAutoConnectTest.java"
 "$java_bin" -cp "$output/classes:$1" app.arigram.vpn.VpnCoreTest "$output"
+"$java_bin" -cp "$output/classes:$1" app.arigram.vpn.VpnRoutingTest
+"$java_bin" -cp "$output/classes:$1" app.arigram.vpn.VpnAutoConnectTest
 if [[ -n "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}" ]]; then
     android_jar="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms/android-36/android.jar"
     "$java_bin" com.sun.tools.javac.Main -source 17 -target 17 -cp "$output/classes:$android_jar" \
@@ -26,7 +28,7 @@ fi
 if [[ -n "${WIREGUARD_AAR:-}" ]]; then
     android_jar="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Set ANDROID_SDK_ROOT}}/platforms/android-36/android.jar"
     unzip -p "$WIREGUARD_AAR" classes.jar > "$output/tunnel.jar"
-    "$java_bin" com.sun.tools.javac.Main -source 17 -target 17 -cp "$output/tunnel.jar:$android_jar" \
+    "$java_bin" com.sun.tools.javac.Main -source 17 -target 17 -cp "$output/classes:$output/tunnel.jar:$android_jar" \
         -d "$output/classes" "$root/app/src/main/java/app/arigram/vpn/WireGuardProfile.java" "$root/tests/WireGuardProfileTest.java"
     "$java_bin" -cp "$output/classes:$output/tunnel.jar:$android_jar" app.arigram.vpn.WireGuardProfileTest
 fi

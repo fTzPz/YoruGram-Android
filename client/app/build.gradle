@@ -1,5 +1,15 @@
 plugins { id 'com.android.application' }
 
+def experimentalAlwaysOn = System.getenv('ARIVPN_EXPERIMENTAL_ALWAYS_ON') == '1'
+if (experimentalAlwaysOn && gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }) {
+    throw new GradleException('Always-on is gated to separate debug acceptance builds until Android device validation passes.')
+}
+gradle.taskGraph.whenReady { graph ->
+    if (experimentalAlwaysOn && graph.allTasks.any { it.project == project && it.name.toLowerCase().contains('release') }) {
+        throw new GradleException('Always-on acceptance mode cannot run release tasks, including aggregate assemble/build tasks.')
+    }
+}
+
 android {
     namespace 'app.arigram.vpn'
     compileSdk 36
@@ -8,11 +18,14 @@ android {
         applicationId 'app.arigram.vpn'
         minSdk 24
         targetSdk 36
-        versionCode 4
-        versionName '0.1.3'
+        versionCode 7
+        versionName '0.1.6'
         resValue 'string', 'arivpn_version', versionName
+        manifestPlaceholders = [experimentalAlwaysOn: experimentalAlwaysOn.toString()]
+        buildConfigField 'boolean', 'ARIVPN_EXPERIMENTAL_ALWAYS_ON', experimentalAlwaysOn.toString()
     }
     sourceSets.main.java.srcDir '../core/src/main/java'
+    buildFeatures { buildConfig true }
     compileOptions {
         coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
@@ -27,8 +40,19 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix '.debug'; versionNameSuffix '-debug' }
-        release { minifyEnabled false }
+        debug {
+            applicationIdSuffix experimentalAlwaysOn ? '.debug.alwayson' : '.debug'
+            versionNameSuffix experimentalAlwaysOn ? '-alwayson-test' : '-debug'
+            buildConfigField 'String', 'ARIVPN_EXPECTED_CERT_SHA256', '"74211521cf707cb5eee29ace5bad35f242100c681afa72d98c42b6ed09cd446f"'
+        }
+        release {
+            minifyEnabled false
+            manifestPlaceholders = [experimentalAlwaysOn: 'false']
+            buildConfigField 'boolean', 'ARIVPN_EXPERIMENTAL_ALWAYS_ON', 'false'
+            def fingerprint = System.getenv('ARIVPN_RELEASE_CERT_SHA256') ?: ''
+            if (fingerprint && !(fingerprint ==~ /[a-f0-9]{64}/)) throw new GradleException('ARIVPN_RELEASE_CERT_SHA256 must be a lowercase SHA-256 fingerprint.')
+            buildConfigField 'String', 'ARIVPN_EXPECTED_CERT_SHA256', '"' + fingerprint + '"'
+        }
     }
 }
 

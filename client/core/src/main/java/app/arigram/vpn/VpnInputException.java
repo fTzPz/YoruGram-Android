@@ -6,7 +6,7 @@ import java.io.IOException;
 public final class VpnInputException extends IOException {
     public enum Code {
         INVALID_INPUT, INPUT_TOO_LARGE, SOURCE_NOT_ALLOWED, FETCH_FAILED,
-        SUBSCRIPTION_UNAVAILABLE, NODES_PENDING, EXPIRED, ENGINE_UNAVAILABLE
+        SUBSCRIPTION_UNAVAILABLE, NODES_PENDING, EXPIRED, ENGINE_UNAVAILABLE, ROUTING_UNAVAILABLE
     }
 
     public final Code code;

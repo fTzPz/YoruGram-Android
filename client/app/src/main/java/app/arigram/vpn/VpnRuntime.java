@@ -10,6 +10,9 @@ import com.wireguard.android.backend.Tunnel;
 import com.wireguard.config.Config;
 import com.wireguard.config.Peer;
 import java.io.InputStream;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -25,12 +28,18 @@ final class VpnRuntime implements Tunnel {
     final Handler ui = new Handler(Looper.getMainLooper());
     final RealityConnection reality;
     final NativeVpnAccount account;
+    final AndroidAutoConnect auto;
+    private boolean deferredStop;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Context context;
-    private final VpnSubscriptionStore store;
+    private final VpnSubscriptionStore store, routingStore, wireGuardStore;
     private GoBackend backend;
     Config profile;
-    boolean up, busy, appOnly, checking;
+    boolean up, busy, checking;
+    VpnRoutingPolicy routing;
+    boolean routingBusy = true, shieldBusy;
+    boolean wireGuardStorageBusy = true, savedWireGuardUnreadable;
+    String routingError, shieldReport;
     int freshPeers = -1;
     String wireGuardError;
     String subscriptionStorageError;
@@ -43,6 +52,19 @@ final class VpnRuntime implements Tunnel {
         reality = new RealityConnection(context, this::changed);
         account = new NativeVpnAccount(context, this::changed, this::stopAccountTunnel);
         store = new VpnSubscriptionStore(context);
+        routingStore = VpnSubscriptionStore.routing(context);
+        wireGuardStore = VpnSubscriptionStore.wireGuard(context);
+        worker.execute(() -> {
+            byte[] payload = null;
+            try {
+                payload = routingStore.loadPayload();
+                VpnRoutingPolicy restored = payload == null ? VpnRoutingPolicy.all()
+                        : VpnRoutingPolicy.decode(new String(payload, StandardCharsets.UTF_8));
+                ui.post(() -> { routing = restored; routingBusy = false; changed(); });
+            } catch (Exception e) {
+                ui.post(() -> { routingBusy = false; routingError = "Не удалось прочитать правила приложений. Выбери область VPN заново перед подключением."; changed(); });
+            } finally { if (payload != null) Arrays.fill(payload, (byte) 0); }
+        });
         worker.execute(() -> {
             try {
                 SavedVpnSubscription saved = store.load();
@@ -60,6 +82,22 @@ final class VpnRuntime implements Tunnel {
                 });
             }
         });
+        worker.execute(() -> {
+            byte[] payload = null;
+            try {
+                payload = wireGuardStore.loadPayload();
+                Config saved = payload == null ? null : WireGuardProfile.read(new ByteArrayInputStream(payload));
+                ui.post(() -> { profile = saved; wireGuardStorageBusy = false; changed(); });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    savedWireGuardUnreadable = true;
+                    wireGuardStorageBusy = false;
+                    wireGuardError = "Не удалось прочитать сохранённый WireGuard. Удали запись или импортируй профиль заново.";
+                    changed();
+                });
+            } finally { if (payload != null) Arrays.fill(payload, (byte) 0); }
+        });
+        auto = BuildConfig.ARIVPN_EXPERIMENTAL_ALWAYS_ON ? new AndroidAutoConnect(context, this, worker) : null;
     }
     @Override public String getName() { return "AriVPN"; }
     @Override public void onStateChange(State state) {
@@ -67,11 +105,30 @@ final class VpnRuntime implements Tunnel {
     }
     void changed() {
         if (account != null && !account.busy && account.signedInOrigin() == null) stopAccountTunnel();
+        if (deferredStop && up && !busy) connect(false);
+        if (auto != null) auto.changed();
         if (observer != null) observer.run();
     }
 
     private void stopAccountTunnel() {
         if (reality.accountTunnel) reality.stop();
+        if (auto != null && auto.model.enabled() && !auto.model.busy()
+                && auto.model.kind() == VpnAutoConnectPlan.Kind.ACCOUNT) auto.model.stop(null);
+    }
+
+    void closeAccount(boolean revoke) {
+        String identity = account.identityBinding();
+        Runnable close = () -> account.closeWhenIdle(revoke, identity);
+        if (auto != null && (auto.model.busy() || auto.model.unreadable
+                || (auto.model.enabled() && auto.model.kind() == VpnAutoConnectPlan.Kind.ACCOUNT))) auto.model.stop(close);
+        else close.run();
+    }
+
+    void clearDeferredStop() { deferredStop = false; }
+    void stopAllDirect() {
+        deferredStop = true;
+        reality.stop();
+        if (up && !busy) connect(false);
     }
     boolean subscriptionBusy() { return storageBusy || subscriptions.busy(); }
 
@@ -160,36 +217,85 @@ final class VpnRuntime implements Tunnel {
     }
 
     void importWireGuard(Uri uri) {
-        if (busy || up) return;
+        if (busy || up || wireGuardStorageBusy || reality.active() || reality.busy()) return;
         busy = true; wireGuardError = null; changed();
         worker.execute(() -> {
             try (InputStream input = context.getContentResolver().openInputStream(uri)) {
                 if (input == null) throw new IllegalArgumentException();
                 Config imported = WireGuardProfile.read(input);
-                ui.post(() -> { profile = imported; busy = false; changed(); });
+                wireGuardStore.savePayload(imported.toWgQuickString().getBytes(StandardCharsets.UTF_8));
+                ui.post(() -> { profile = imported; savedWireGuardUnreadable = false; busy = false; changed(); });
             } catch (Exception e) {
-                ui.post(() -> { wireGuardError = "Не удалось прочитать профиль WireGuard."; busy = false; changed(); });
+                ui.post(() -> { wireGuardError = "Не удалось прочитать и зашифрованно сохранить профиль WireGuard."; busy = false; changed(); });
+            }
+        });
+    }
+
+    void forgetWireGuard() {
+        if (busy || up || wireGuardStorageBusy || reality.active() || reality.busy()) return;
+        busy = true;
+        wireGuardError = null;
+        changed();
+        worker.execute(() -> {
+            try {
+                wireGuardStore.remove();
+                ui.post(() -> { profile = null; savedWireGuardUnreadable = false; busy = false; changed(); });
+            } catch (Exception e) {
+                ui.post(() -> { wireGuardError = "Не удалось удалить сохранённый WireGuard. Повтори попытку."; busy = false; changed(); });
             }
         });
     }
 
     void connect(boolean connect) {
-        if (busy || (connect && (profile == null || reality.active() || reality.busy()))) return;
-        Config selected = profile; boolean selectedScope = appOnly;
+        if (busy || (connect && (profile == null || wireGuardStorageBusy || routing == null || routingBusy || reality.active() || reality.busy()))) return;
+        if (connect) clearDeferredStop();
+        Config selected = profile; VpnRoutingPolicy selectedScope = routing;
         busy = true; wireGuardError = null; changed();
         worker.execute(() -> {
             try {
                 if (backend == null) backend = new GoBackend(context);
+                if (connect) for (String packageName : selectedScope.packages) context.getPackageManager().getApplicationInfo(packageName, 0);
                 Config routed = connect ? WireGuardProfile.route(selected, context.getPackageName(), selectedScope) : null;
                 backend.setState(this, connect ? State.UP : State.DOWN, routed);
                 ui.post(() -> { busy = false; changed(); });
             } catch (Exception | LinkageError e) {
                 ui.post(() -> {
-                    wireGuardError = connect ? "Не удалось запустить WireGuard. Проверь профиль и сеть."
+                    wireGuardError = connect ? "Не удалось запустить WireGuard. Проверь профиль, сеть и установку выбранных приложений."
                             : "Не удалось подтвердить остановку. Проверь VPN в настройках Android.";
                     busy = false; changed();
                 });
             }
+        });
+    }
+
+    void setRouting(VpnRoutingPolicy selected) {
+        if (routingBusy || busy || up || reality.active() || reality.busy()) return;
+        routingBusy = true;
+        routingError = null;
+        changed();
+        worker.execute(() -> {
+            try {
+                selected.apply(context.getPackageName(), new VpnRoutingPolicy.Routes() {
+                    public void include(String name) throws Exception { context.getPackageManager().getApplicationInfo(name, 0); }
+                    public void exclude(String name) throws Exception { context.getPackageManager().getApplicationInfo(name, 0); }
+                });
+                routingStore.savePayload(selected.encode().getBytes(StandardCharsets.UTF_8));
+                ui.post(() -> { routing = selected; routingBusy = false; changed(); });
+            } catch (Exception e) {
+                ui.post(() -> { routingBusy = false; routingError = routing == null
+                        ? "Новые правила не сохранены. Проверь список приложений; подключение пока недоступно."
+                        : "Новые правила не сохранены. Проверь список приложений; предыдущая область VPN сохранена."; changed(); });
+            }
+        });
+    }
+
+    void inspectSecurity() {
+        if (shieldBusy) return;
+        shieldBusy = true;
+        changed();
+        worker.execute(() -> {
+            String result = ShieldDiagnostics.inspect(context);
+            ui.post(() -> { shieldReport = result; shieldBusy = false; changed(); });
         });
     }
 

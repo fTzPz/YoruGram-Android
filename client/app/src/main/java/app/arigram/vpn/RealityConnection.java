@@ -35,15 +35,21 @@ final class RealityConnection implements ServiceConnection {
     boolean active() { return state.equals("TUN_RUNNING") || state.equals("HTTPS_VERIFIED"); }
     boolean busy() { return state.equals("CHECKING") || state.equals("STARTING") || state.equals("STOPPING"); }
 
-    void start(VpnSubscription subscription, String id, String probeOrigin, boolean fromAccount) {
+    void start(VpnSubscription subscription, String id, String probeOrigin, boolean fromAccount, VpnRoutingPolicy routing) {
+        start(subscription, id, probeOrigin, fromAccount, routing, false);
+    }
+
+    void start(VpnSubscription subscription, String id, String probeOrigin, boolean fromAccount, VpnRoutingPolicy routing, boolean automatic) {
         if (active() || busy()) return;
         try {
             if (subscription.isExpired(System.currentTimeMillis() / 1000)) throw new VpnInputException(VpnInputException.Code.EXPIRED);
+            if (routing == null) throw new VpnInputException(VpnInputException.Code.ROUTING_UNAVAILABLE);
             String profile = subscription.selectedDocument(id);
             if (!bound) bind();
             state = "STARTING"; error = ""; accountTunnel = fromAccount; changed.run();
             Intent intent = new Intent(context, RealityVpnService.class).setAction(RealityVpnService.START)
-                    .putExtra("profile", profile).putExtra("probe_origin", probeOrigin).putExtra("account_tunnel", fromAccount);
+                    .putExtra("profile", profile).putExtra("probe_origin", probeOrigin).putExtra("account_tunnel", fromAccount)
+                    .putExtra("routing", routing.encode()).putExtra("automatic", automatic);
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent); else context.startService(intent);
         } catch (Exception e) {
             state = "FAILED"; error = e instanceof VpnInputException ? ((VpnInputException) e).code.name() : "ENGINE_UNAVAILABLE";
@@ -52,7 +58,7 @@ final class RealityConnection implements ServiceConnection {
     }
 
     void stop() {
-        if (!active() && !state.equals("STARTING")) return;
+        if (!active() && !state.equals("STARTING") && !state.equals("WAITING_RESTORE")) return;
         state = "STOPPING"; changed.run();
         try { context.startService(new Intent(context, RealityVpnService.class).setAction(RealityVpnService.STOP)); }
         catch (RuntimeException e) { state = "FAILED"; error = "ENGINE_UNAVAILABLE"; changed.run(); }

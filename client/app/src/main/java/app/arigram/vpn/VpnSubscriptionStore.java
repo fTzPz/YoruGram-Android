@@ -2,6 +2,7 @@ package app.arigram.vpn;
 
 import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyInfo;
 import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
 import java.io.DataInputStream;
@@ -16,6 +17,7 @@ import java.util.Arrays;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
 
 /** Accessed only by the main process on its serial worker. */
@@ -36,6 +38,42 @@ final class VpnSubscriptionStore {
 
     static VpnSubscriptionStore nativeAccess(Context context) {
         return new VpnSubscriptionStore(context, "native-access.enc", "arivpn.native-access.v1");
+    }
+
+    static VpnSubscriptionStore nativeRecovery(Context context) {
+        return new VpnSubscriptionStore(context, "native-recovery.enc", "arivpn.native-recovery.v1");
+    }
+
+    static VpnSubscriptionStore routing(Context context) {
+        return new VpnSubscriptionStore(context, "routing.enc", "arivpn.routing.v1");
+    }
+
+    static VpnSubscriptionStore wireGuard(Context context) {
+        return new VpnSubscriptionStore(context, "wireguard.enc", "arivpn.wireguard.v1");
+    }
+
+    static VpnSubscriptionStore autoConnect(Context context) {
+        return new VpnSubscriptionStore(context, "auto-connect.enc", "arivpn.auto-connect.v1");
+    }
+
+    @SuppressWarnings("deprecation")
+    static synchronized boolean probe(Context context) throws Exception {
+        VpnSubscriptionStore probe = new VpnSubscriptionStore(context, "shield-probe.enc", "arivpn.shield-probe.v1");
+        byte[] expected = "arivpn-keystore-self-check".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] actual = null;
+        try {
+            probe.remove();
+            probe.savePayload(expected.clone());
+            actual = probe.loadPayload();
+            if (!Arrays.equals(expected, actual)) throw new GeneralSecurityException();
+            SecretKey key = probe.key(false);
+            KeyInfo info = (KeyInfo) SecretKeyFactory.getInstance(key.getAlgorithm(), PROVIDER).getKeySpec(key, KeyInfo.class);
+            return info.isInsideSecureHardware();
+        } finally {
+            Arrays.fill(expected, (byte) 0);
+            if (actual != null) Arrays.fill(actual, (byte) 0);
+            probe.remove();
+        }
     }
 
     private VpnSubscriptionStore(Context context, String fileName, String keyAlias) {
@@ -96,6 +134,11 @@ final class VpnSubscriptionStore {
         KeyStore keys = keys();
         keys.deleteEntry(keyAlias);
         file.delete();
+        // AtomicFile.delete() does not report failed unlink operations. Never acknowledge
+        // journal removal while an encrypted record or its recovery copy remains on disk.
+        File base = file.getBaseFile();
+        if (base.exists() || new File(base.getPath() + ".bak").exists()
+                || new File(base.getPath() + ".new").exists() || keys.containsAlias(keyAlias)) throw new IOException();
     }
 
     private static byte[] readFile(AtomicFile file) throws IOException {

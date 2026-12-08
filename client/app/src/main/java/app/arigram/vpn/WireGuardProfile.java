@@ -31,13 +31,21 @@ final class WireGuardProfile {
     }
 
     static Config route(Config profile, String appPackage, boolean appOnly) throws Exception {
+        return route(profile, appPackage, appOnly
+                ? VpnRoutingPolicy.of(VpnRoutingPolicy.Mode.INCLUDE, java.util.List.of(appPackage)) : VpnRoutingPolicy.all());
+    }
+
+    static Config route(Config profile, String appPackage, VpnRoutingPolicy policy) throws Exception {
         Interface original = profile.getInterface();
         Interface.Builder settings = new Interface.Builder()
                 .setKeyPair(original.getKeyPair()).addAddresses(original.getAddresses())
                 .addDnsServers(original.getDnsServers()).addDnsSearchDomains(original.getDnsSearchDomains());
         if (original.getMtu().isPresent()) settings.setMtu(original.getMtu().get());
         if (original.getListenPort().isPresent()) settings.setListenPort(original.getListenPort().get());
-        if (appOnly) settings.includeApplication(appPackage);
+        policy.apply(appPackage, new VpnRoutingPolicy.Routes() {
+            public void include(String name) { settings.includeApplication(name); }
+            public void exclude(String name) { settings.excludeApplication(name); }
+        });
         return new Config.Builder().setInterface(settings.build()).addPeers(profile.getPeers()).build();
     }
 }
