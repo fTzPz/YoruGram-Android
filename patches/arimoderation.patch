@@ -1,0 +1,353 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -817,6 +817,7 @@
+         items.add(SettingCell.Factory.of(28, 0xFF8955E8, 0xFF6238B5, R.drawable.settings_data, getString(R.string.arigram_vpn)));
+         items.add(SettingCell.Factory.of(29, 0xFF8955E8, 0xFF6238B5, R.drawable.settings_privacy, getString(R.string.arigram_privacy)));
+         items.add(SettingCell.Factory.of(30, 0xFF8955E8, 0xFF6238B5, R.drawable.msg_secret, getString(R.string.arigram_guard)));
++        items.add(SettingCell.Factory.of(32, 0xFF8955E8, 0xFF6238B5, R.drawable.msg_report, getString(R.string.arigram_moderation)));
+         items.add(UItem.asShadow(null));
+         if (!walletAbove && getMessagesController().config.walletAvailable.get()) {
+             final GramWallet wallet = GramWallet.getInstance(currentAccount);
+@@ -967,6 +968,9 @@
+                 break;
+             case 31:
+                 AriGramSettings.openServices(getParentActivity());
++                break;
++            case 32:
++                presentSettingFragment(new AriModerationActivity(null));
+                 break;
+ 
+             case 11:
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -1298,6 +1298,7 @@
+     public final static int OPTION_SEND_MONEY = 117;
+     public final static int OPTION_STOP_LIVE_LOCATION = 118;
+     private static final int OPTION_ARIGRAM_INSPECT_MESSAGE = 119;
++    private static final int OPTION_ARIGRAM_MODERATE_MESSAGE = 120;
+ 
+     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
+             NotificationCenter.messagesRead,
+@@ -34288,7 +34289,7 @@
+         MediaController.saveFile(path, getParentActivity(), messageObject.isVideo() ? 1 : 0, null, null);
+     }
+ 
+-    private boolean canInspectAriGuardMessage(MessageObject message) {
++    private boolean canInspectMessageLocally(MessageObject message, int maxLength) {
+         if (currentEncryptedChat != null || message.type != MessageObject.TYPE_TEXT ||
+                 message.isEphemeral() || message.isSponsored() || message.isPaidSuggestedPostProtected() ||
+                 message.messageOwner == null || message.messageOwner.noforwards || isPeerNoForwards() ||
+@@ -34296,7 +34297,7 @@
+             return false;
+         }
+         String text = message.messageOwner.message;
+-        return !TextUtils.isEmpty(text) && text.length() <= AriGuardMessage.MAX_LENGTH;
++        return !TextUtils.isEmpty(text) && text.length() <= maxLength;
+     }
+ 
+     private void processSelectedOption(int option) {
+@@ -34413,12 +34414,18 @@
+                 break;
+             }
+             case OPTION_ARIGRAM_INSPECT_MESSAGE: {
+-                if (canInspectAriGuardMessage(selectedObject)) {
++                if (canInspectMessageLocally(selectedObject, AriGuardMessage.MAX_LENGTH)) {
+                     showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                             .setTitle(getString(R.string.arigram_guard))
+                             .setMessage(AriGuardActivity.describeMessage(selectedObject.messageOwner.message))
+                             .setPositiveButton(getString(R.string.OK), null)
+                             .create());
++                }
++                break;
++            }
++            case OPTION_ARIGRAM_MODERATE_MESSAGE: {
++                if (canInspectMessageLocally(selectedObject, AriModeration.MAX_TEXT_LENGTH)) {
++                    presentFragment(new AriModerationActivity(selectedObject.messageOwner.message));
+                 }
+                 break;
+             }
+@@ -46708,10 +46715,15 @@
+                     items.add(LocaleController.getString(R.string.Copy));
+                     options.add(OPTION_COPY);
+                     icons.add(R.drawable.msg_copy);
+-                    if (canInspectAriGuardMessage(selectedObject)) {
++                    if (canInspectMessageLocally(selectedObject, AriGuardMessage.MAX_LENGTH)) {
+                         items.add(getString(R.string.arigram_guard_message_check));
+                         options.add(OPTION_ARIGRAM_INSPECT_MESSAGE);
+                         icons.add(R.drawable.msg_search);
++                    }
++                    if (canInspectMessageLocally(selectedObject, AriModeration.MAX_TEXT_LENGTH)) {
++                        items.add(getString(R.string.arigram_moderation_check));
++                        options.add(OPTION_ARIGRAM_MODERATE_MESSAGE);
++                        icons.add(R.drawable.msg_report);
+                     }
+                 }
+                 if (!isThreadChat() && chatMode != MODE_SCHEDULED && currentChat != null && primaryMessage != null && (currentChat.has_link || primaryMessage.hasReplies()) && currentChat.megagroup && primaryMessage.canViewThread()) {
+diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -75,4 +75,16 @@
+     <string name="arigram_guard_message_urgency">Pressure to act urgently.</string>
+     <string name="arigram_guard_message_executable">Request to download or run an executable.</string>
+     <string name="arigram_guard_message_qr">Request to sign in using a QR code.</string>
++    <string name="arigram_moderation">AriModeration</string>
++    <string name="arigram_moderation_help">Enter one rule phrase per line. AriModeration checks the text on this device.</string>
++    <string name="arigram_moderation_rules">Rule phrases</string>
++    <string name="arigram_moderation_text">Text to check</string>
++    <string name="arigram_moderation_invites">Flag Telegram invite links</string>
++    <string name="arigram_moderation_check">Check against rules</string>
++    <string name="arigram_moderation_invalid_text">Enter between 1 and 4000 characters to check.</string>
++    <string name="arigram_moderation_invalid_rules">Use at most 1000 characters for rules.</string>
++    <string name="arigram_moderation_no_rules">Enter a rule phrase or turn on invite link checking.</string>
++    <string name="arigram_moderation_match">Matched rule: %1$s</string>
++    <string name="arigram_moderation_invite_found">Telegram invite link found.</string>
++    <string name="arigram_moderation_no_match">No matches for these rules.</string>
+ </resources>
+diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -75,4 +75,16 @@
+     <string name="arigram_guard_message_urgency">Попытка поторопить получателя.</string>
+     <string name="arigram_guard_message_executable">Предложение скачать или запустить исполняемый файл.</string>
+     <string name="arigram_guard_message_qr">Предложение авторизоваться через QR-код.</string>
++    <string name="arigram_moderation">AriModeration</string>
++    <string name="arigram_moderation_help">Введите по одной фразе из правил на строку. AriModeration проверяет текст на этом устройстве.</string>
++    <string name="arigram_moderation_rules">Фразы из правил</string>
++    <string name="arigram_moderation_text">Текст для проверки</string>
++    <string name="arigram_moderation_invites">Отмечать пригласительные ссылки Telegram</string>
++    <string name="arigram_moderation_check">Проверить по правилам</string>
++    <string name="arigram_moderation_invalid_text">Введите от 1 до 4000 символов для проверки.</string>
++    <string name="arigram_moderation_invalid_rules">Правила могут содержать до 1000 символов.</string>
++    <string name="arigram_moderation_no_rules">Введите фразу из правил или включите проверку приглашений.</string>
++    <string name="arigram_moderation_match">Совпадение с правилом: %1$s</string>
++    <string name="arigram_moderation_invite_found">Найдена пригласительная ссылка Telegram.</string>
++    <string name="arigram_moderation_no_match">По этим правилам совпадений нет.</string>
+ </resources>
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java b/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java
+new file mode 100644
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java
+@@ -0,0 +1,78 @@
++package org.telegram.ui;
++
++import java.text.Normalizer;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Set;
++import java.util.regex.Pattern;
++
++final class AriModeration {
++    static final int MAX_TEXT_LENGTH = 4000;
++    static final int MAX_RULES_LENGTH = 1000;
++
++    enum Status { CHECKED, INVALID_TEXT, INVALID_RULES, NO_RULES }
++
++    static final class Result {
++        final Status status;
++        final List<String> matches;
++        final boolean hasInvite;
++
++        private Result(Status status, List<String> matches, boolean hasInvite) {
++            this.status = status;
++            this.matches = matches;
++            this.hasInvite = hasInvite;
++        }
++    }
++
++    private static final Pattern INVITE = Pattern.compile(
++            "(?:^|[\\s\\p{Z}(\\[])(?:(?:https?://)?(?:t\\.me|telegram\\.me)/(?:joinchat/|\\+)|tg://join\\?invite=)[a-z0-9_-]+",
++            Pattern.CASE_INSENSITIVE);
++    private static final Pattern EDGE_SPACES = Pattern.compile("^[\\s\\p{Z}\\uFEFF]+|[\\s\\p{Z}\\uFEFF]+$");
++
++    private AriModeration() {
++    }
++
++    static Result inspect(String text, String rules, boolean checkInvites) {
++        if (text.length() > MAX_TEXT_LENGTH || trim(text).isEmpty()) {
++            return failure(Status.INVALID_TEXT);
++        }
++        if (rules.length() > MAX_RULES_LENGTH) {
++            return failure(Status.INVALID_RULES);
++        }
++        Set<String> phrases = new LinkedHashSet<>();
++        for (String line : rules.split("\\r\\n|\\r|\\n")) {
++            String phrase = fold(trim(line));
++            if (!phrase.isEmpty()) {
++                phrases.add(phrase);
++            }
++        }
++        if (phrases.isEmpty() && !checkInvites) {
++            return failure(Status.NO_RULES);
++        }
++
++        String normalized = fold(text);
++        List<String> matches = new ArrayList<>();
++        for (String phrase : phrases) {
++            if (normalized.contains(phrase)) {
++                matches.add(phrase);
++            }
++        }
++        return new Result(Status.CHECKED, Collections.unmodifiableList(matches),
++                checkInvites && INVITE.matcher(text).find());
++    }
++
++    private static Result failure(Status status) {
++        return new Result(status, Collections.emptyList(), false);
++    }
++
++    private static String trim(String value) {
++        return EDGE_SPACES.matcher(value).replaceAll("");
++    }
++
++    private static String fold(String value) {
++        return Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriModerationActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriModerationActivity.java
+new file mode 100644
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriModerationActivity.java
+@@ -0,0 +1,138 @@
++package org.telegram.ui;
++
++import static org.telegram.messenger.AndroidUtilities.dp;
++import static org.telegram.messenger.LocaleController.formatString;
++import static org.telegram.messenger.LocaleController.getString;
++
++import android.content.Context;
++import android.os.Build;
++import android.text.InputFilter;
++import android.text.InputType;
++import android.text.TextUtils;
++import android.view.Gravity;
++import android.view.View;
++import android.view.inputmethod.EditorInfo;
++import android.widget.EditText;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++
++import org.telegram.messenger.AndroidUtilities;
++import org.telegram.messenger.R;
++import org.telegram.ui.ActionBar.ActionBar;
++import org.telegram.ui.ActionBar.BaseFragment;
++import org.telegram.ui.ActionBar.Theme;
++import org.telegram.ui.Cells.TextCheckCell;
++import org.telegram.ui.Cells.TextInfoPrivacyCell;
++import org.telegram.ui.Cells.TextSettingsCell;
++
++import java.util.ArrayList;
++import java.util.List;
++
++final class AriModerationActivity extends BaseFragment {
++    private String initialText;
++
++    AriModerationActivity(String initialText) {
++        this.initialText = initialText;
++    }
++
++    @Override
++    public View createView(Context context) {
++        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
++        actionBar.setTitle(getString(R.string.arigram_moderation));
++        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
++            @Override
++            public void onItemClick(int id) {
++                if (id == -1) {
++                    finishFragment();
++                }
++            }
++        });
++
++        ScrollView scroll = new ScrollView(context);
++        scroll.setFillViewport(true);
++        scroll.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
++        LinearLayout rows = new LinearLayout(context);
++        rows.setOrientation(LinearLayout.VERTICAL);
++        rows.setFocusableInTouchMode(true);
++        scroll.addView(rows);
++
++        TextInfoPrivacyCell help = new TextInfoPrivacyCell(context, getResourceProvider());
++        help.setText(getString(R.string.arigram_moderation_help));
++        rows.addView(help);
++
++        EditText rules = addInput(rows, R.string.arigram_moderation_rules, AriModeration.MAX_RULES_LENGTH);
++        TextCheckCell invites = new TextCheckCell(context, getResourceProvider());
++        invites.setTextAndCheck(getString(R.string.arigram_moderation_invites), false, true);
++        invites.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        invites.setOnClickListener(view -> invites.setChecked(!invites.isChecked()));
++        rows.addView(invites);
++
++        EditText message = addInput(rows, R.string.arigram_moderation_text, AriModeration.MAX_TEXT_LENGTH);
++        if (initialText != null) {
++            message.setText(initialText);
++            initialText = null;
++        }
++
++        TextInfoPrivacyCell result = new TextInfoPrivacyCell(context, getResourceProvider());
++        result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
++        TextSettingsCell submit = new TextSettingsCell(context, getResourceProvider());
++        submit.setText(getString(R.string.arigram_moderation_check), true);
++        submit.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        submit.setOnClickListener(view -> {
++            AndroidUtilities.hideKeyboard(message);
++            result.setText(describe(AriModeration.inspect(
++                    message.getText().toString(), rules.getText().toString(), invites.isChecked())));
++        });
++        rows.addView(submit);
++        rows.addView(result);
++        rows.requestFocus();
++        fragmentView = scroll;
++        return fragmentView;
++    }
++
++    private EditText addInput(LinearLayout rows, int hint, int maxLength) {
++        EditText editor = new EditText(rows.getContext());
++        editor.setHint(hint);
++        editor.setContentDescription(getString(hint));
++        editor.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
++        editor.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
++        editor.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        editor.setPadding(dp(20), dp(12), dp(20), dp(12));
++        editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
++                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
++        editor.setGravity(Gravity.TOP | Gravity.START);
++        editor.setMinLines(3);
++        editor.setMaxLines(5);
++        editor.setFilters(new InputFilter[] { new InputFilter.LengthFilter(maxLength) });
++        editor.setSaveEnabled(false);
++        if (Build.VERSION.SDK_INT >= 26) {
++            editor.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
++            editor.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
++        }
++        rows.addView(editor);
++        return editor;
++    }
++
++    private static CharSequence describe(AriModeration.Result result) {
++        switch (result.status) {
++            case INVALID_TEXT:
++                return getString(R.string.arigram_moderation_invalid_text);
++            case INVALID_RULES:
++                return getString(R.string.arigram_moderation_invalid_rules);
++            case NO_RULES:
++                return getString(R.string.arigram_moderation_no_rules);
++            case CHECKED:
++                List<String> findings = new ArrayList<>();
++                for (String match : result.matches) {
++                    findings.add(formatString(R.string.arigram_moderation_match, match));
++                }
++                if (result.hasInvite) {
++                    findings.add(getString(R.string.arigram_moderation_invite_found));
++                }
++                return findings.isEmpty() ? getString(R.string.arigram_moderation_no_match)
++                        : TextUtils.join("\n", findings);
++            default:
++                throw new IllegalStateException("Unknown moderation result");
++        }
++    }
++}
