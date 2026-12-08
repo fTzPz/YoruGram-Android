@@ -15,14 +15,18 @@ import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -30,6 +34,7 @@ import java.text.DateFormat;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeMap;
 import java.util.HashSet;
 import android.content.pm.ResolveInfo;
@@ -40,7 +45,7 @@ import java.nio.charset.StandardCharsets;
 /** Original AriGram-style standalone UI. Launcher intents never import or start a tunnel. */
 public final class MainActivity extends Activity {
     private static final int FILE_SUBSCRIPTION = 100, FILE_WIREGUARD = 101, VPN_PERMISSION = 102;
-    private static final int VIOLET = 0xff8758f4;
+    private static final int VIOLET = 0xff8955e8;
     private int INK = 0xff251d38, MUTED = 0xff716a80, PALE = 0xfff4f2fa, SURFACE = Color.WHITE, ROW = 0xfffaf9fc, SELECTED = 0xfff1eaff, BUTTON = 0xfff2edf9;
     private VpnRuntime runtime;
     private NativeCloudState cloud;
@@ -140,11 +145,11 @@ public final class MainActivity extends Activity {
         boolean dark = theme.equals("dark") || theme.equals("amoled") || (theme.equals("system")
                 && (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES);
-        INK = dark ? 0xffeee8fa : 0xff251d38;
-        MUTED = dark ? 0xffb7aecb : 0xff716a80;
-        PALE = theme.equals("amoled") ? Color.BLACK : dark ? 0xff0e0c1a : 0xfff4f2fa;
-        SURFACE = theme.equals("amoled") ? 0xff101014 : dark ? 0xff1a1729 : Color.WHITE;
-        ROW = dark ? 0xff231e36 : 0xfffaf9fc;
+        INK = dark ? Color.WHITE : 0xff251d38;
+        MUTED = dark ? 0xffa49ab5 : 0xff716a80;
+        PALE = theme.equals("amoled") ? Color.BLACK : dark ? 0xff100d17 : 0xfff4f2fa;
+        SURFACE = theme.equals("amoled") ? 0xff101014 : dark ? 0xff1b1428 : Color.WHITE;
+        ROW = dark ? 0xff21182e : 0xfffaf9fc;
         SELECTED = dark ? 0xff352552 : 0xfff1eaff;
         BUTTON = dark ? 0xff2b2243 : 0xfff2edf9;
         scroll.setBackgroundColor(PALE);
@@ -162,10 +167,8 @@ public final class MainActivity extends Activity {
         VpnSubscription current = useAccount ? runtime.account.catalog : runtime.subscriptions.subscription();
         renderedExpired = current != null && current.isExpired(System.currentTimeMillis() / 1000);
         content.removeAllViews();
-        text(content, "A R I G R A M", 12, VIOLET, true);
         TextView heading = text(content, "AriVPN", 30, INK, true);
         heading.setPadding(0, dp(4), 0, 0);
-        text(content, "Своя сеть. Под твоим контролем.", 14, MUTED, false);
         space(content, 14);
         renderNavigation();
         space(content, 14);
@@ -320,6 +323,8 @@ public final class MainActivity extends Activity {
             text(managed, "Обновлено: " + date(runtime.subscriptions.updatedAt()), 12, MUTED, false);
             space(managed, 8);
             text(managed, "Серверы · " + subscription.nodes.size(), 16, INK, true);
+            button(managed, getString(R.string.vpn_server_search_title), () -> showServerSearch(subscription, false),
+                    canManage, false);
             for (VpnSubscription.Node node : subscription.nodes) {
                 boolean selected = runtime.subscriptions.selected() != null && node.id.equals(runtime.subscriptions.selected().id);
                 LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.VERTICAL);
@@ -484,6 +489,8 @@ public final class MainActivity extends Activity {
             text(panel, account.signedInOrigin(), 13, MUTED, false);
             if (account.catalog != null) {
                 text(panel, "Доступ до " + date(account.catalog.expiresAt), 13, MUTED, false);
+                button(panel, getString(R.string.vpn_server_search_title), () -> showServerSearch(account.catalog, true),
+                        !locked(), false);
                 for (VpnSubscription.Node node : account.catalog.nodes) {
                     VpnSubscription.Node selected = account.selected();
                     String label = (selected != null && selected.id.equals(node.id) ? "●  " : "○  ") + (cloud.favorite(node.id) ? "★  " : "") + node.name;
@@ -507,6 +514,71 @@ public final class MainActivity extends Activity {
         if (account.pairing == null && account.accountOrigin() != null) {
             button(panel, "Открыть кабинет", () -> openAccount(account.accountOrigin()), true, false);
         }
+    }
+
+    private void showServerSearch(VpnSubscription subscription, boolean account) {
+        if (subscription == null) return;
+        LinearLayout dialogContent = new LinearLayout(this);
+        dialogContent.setOrientation(LinearLayout.VERTICAL);
+        dialogContent.setPadding(dp(20), 0, dp(20), 0);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint(R.string.vpn_server_search_hint);
+        dialogContent.addView(search);
+        TextView empty = new TextView(this);
+        empty.setText(R.string.vpn_server_search_empty);
+        empty.setPadding(0, dp(12), 0, dp(12));
+        dialogContent.addView(empty);
+        ListView results = new ListView(this);
+        int resultsHeight = Math.min(256, getResources().getConfiguration().screenHeightDp / 3);
+        dialogContent.addView(results, new LinearLayout.LayoutParams(-1, dp(resultsHeight)));
+        ArrayAdapter<String> labels = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        results.setAdapter(labels);
+        List<VpnSubscription.Node> matches = new ArrayList<>();
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        Runnable filter = () -> {
+            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            matches.clear();
+            labels.setNotifyOnChange(false);
+            labels.clear();
+            for (VpnSubscription.Node node : subscription.nodes) {
+                Locale country = Locale.forLanguageTag("und-" + node.country);
+                String countryName = country.getDisplayCountry(locale);
+                String display = countryName.isEmpty() ? node.name : node.name + " · " + countryName;
+                if (display.toLowerCase(Locale.ROOT).contains(query)
+                        || node.country.toLowerCase(Locale.ROOT).contains(query)
+                        || country.getDisplayCountry(Locale.ENGLISH).toLowerCase(Locale.ROOT).contains(query)) {
+                    matches.add(node);
+                    labels.add(display);
+                }
+            }
+            labels.notifyDataSetChanged();
+            empty.setVisibility(matches.isEmpty() ? View.VISIBLE : View.GONE);
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable value) { filter.run(); }
+        });
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.vpn_server_search_title)
+                .setView(dialogContent).setNegativeButton(android.R.string.cancel, null).create();
+        results.setOnItemClickListener((parent, view, position, id) -> {
+            VpnSubscription current = account ? runtime.account.catalog : runtime.subscriptions.subscription();
+            if (current != subscription || locked() || (!account && runtime.subscriptionBusy())) {
+                toast(getString(R.string.vpn_server_search_changed));
+                dialog.dismiss();
+                return;
+            }
+            useReality = true;
+            useAccount = account;
+            String nodeId = matches.get(position).id;
+            if (account) runtime.account.select(nodeId);
+            else runtime.selectSubscription(nodeId);
+            dialog.dismiss();
+            render();
+        });
+        filter.run();
+        dialog.show();
     }
 
     private void renderSmartConnect() {
@@ -751,7 +823,7 @@ public final class MainActivity extends Activity {
     private LinearLayout panel(LinearLayout parent, boolean hero) {
         LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(20), dp(20), dp(20), dp(20));
-        GradientDrawable background = hero ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff28194d, 0xff5333a1}) : rounded(SURFACE, 24);
+        GradientDrawable background = hero ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff21182e, 0xff6238b5}) : rounded(SURFACE, 24);
         background.setCornerRadius(dp(24));
         if (hero) background.setStroke(dp(1), 0xff8969da);
         view.setBackground(background);

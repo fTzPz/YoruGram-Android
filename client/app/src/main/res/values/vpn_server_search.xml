@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_server_search_title">Найти сервер</string>
+    <string name="vpn_server_search_hint">Название сервера или страна</string>
+    <string name="vpn_server_search_empty">Серверы не найдены</string>
+    <string name="vpn_server_search_changed">Профиль обновился или подключение уже запущено. Открой поиск заново.</string>
+</resources>

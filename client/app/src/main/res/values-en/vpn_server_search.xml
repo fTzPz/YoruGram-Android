@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_server_search_title">Find a server</string>
+    <string name="vpn_server_search_hint">Server name or country</string>
+    <string name="vpn_server_search_empty">No matching servers</string>
+    <string name="vpn_server_search_changed">The profile changed or a connection started. Reopen search to continue.</string>
+</resources>
