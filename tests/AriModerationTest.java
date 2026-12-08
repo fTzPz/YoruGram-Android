@@ -35,7 +35,18 @@ public final class AriModerationTest {
         expect("x", "x".repeat(1001), true, Status.INVALID_RULES, false);
         expect("x".repeat(4000), "x".repeat(1000), false,
                 Status.CHECKED, false, "x".repeat(1000));
-        System.out.println("27 offline moderation checks passed");
+        expect("рек\u200Bлама", "реклама", false, Status.CHECKED, false, "реклама");
+        expect("s\u00ADp\u2060a\uFEFFm", "spam", false, Status.CHECKED, false, "spam");
+        expect("SPAM", "s\u200Bpam", false, Status.CHECKED, false, "spam");
+        expect("pay\u00a0\u2028\u0085a  fee", "pay a fee", false, Status.CHECKED, false, "pay a fee");
+        expect("spam ads", "spam\u2028ads\u0085spam\u2029", false, Status.CHECKED, false, "spam", "ads");
+        expect("\u200B\u2060\uFEFF\u00AD\u0085", "rule", true, Status.INVALID_TEXT, false);
+        expect("text", "\u200B\u2060\uFEFF\u00AD", false, Status.NO_RULES, false);
+        expect(null, "rule", true, Status.INVALID_TEXT, false);
+        expect("text", null, true, Status.INVALID_RULES, false);
+        expect("a\u200Db", "ab", false, Status.CHECKED, false);
+        expect("t.me/+\u200Btoken", "", true, Status.CHECKED, false);
+        System.out.println("38 offline moderation checks passed");
     }
 
     private static void expect(String text, String rules, boolean checkInvites,

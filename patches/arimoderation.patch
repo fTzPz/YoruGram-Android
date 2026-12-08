@@ -129,7 +129,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java b/TM
 new file mode 100644
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,81 @@
 +package org.telegram.ui;
 +
 +import java.text.Normalizer;
@@ -162,21 +162,27 @@ new file mode 100644
 +    private static final Pattern INVITE = Pattern.compile(
 +            "(?:^|[\\s\\p{Z}(\\[\\{\"'«“‘<])(?:(?:https?://)?(?:t\\.me|telegram\\.me)/(?:joinchat/|\\+)|tg://join\\?invite=)[a-z0-9_-]+",
 +            Pattern.CASE_INSENSITIVE);
-+    private static final Pattern EDGE_SPACES = Pattern.compile("^[\\s\\p{Z}\\uFEFF]+|[\\s\\p{Z}\\uFEFF]+$");
++    // Only ignore selected invisible separators; retain ZWJ/ZWNJ used in writing systems.
++    private static final Pattern INVISIBLE = Pattern.compile("[\\u00AD\\u200B\\u2060\\uFEFF]");
++    private static final Pattern SPACES = Pattern.compile("[\\s\\p{Z}\\u0085]+");
 +
 +    private AriModeration() {
 +    }
 +
 +    static Result inspect(String text, String rules, boolean checkInvites) {
-+        if (text.length() > MAX_TEXT_LENGTH || trim(text).isEmpty()) {
++        if (text == null || text.length() > MAX_TEXT_LENGTH) {
 +            return failure(Status.INVALID_TEXT);
 +        }
-+        if (rules.length() > MAX_RULES_LENGTH) {
++        String normalized = fold(text);
++        if (normalized.isEmpty()) {
++            return failure(Status.INVALID_TEXT);
++        }
++        if (rules == null || rules.length() > MAX_RULES_LENGTH) {
 +            return failure(Status.INVALID_RULES);
 +        }
 +        Set<String> phrases = new LinkedHashSet<>();
-+        for (String line : rules.split("\\r\\n|\\r|\\n")) {
-+            String phrase = fold(trim(line));
++        for (String line : rules.split("\\r\\n|[\\r\\n\\u0085\\u2028\\u2029]")) {
++            String phrase = fold(line);
 +            if (!phrase.isEmpty()) {
 +                phrases.add(phrase);
 +            }
@@ -185,7 +191,6 @@ new file mode 100644
 +            return failure(Status.NO_RULES);
 +        }
 +
-+        String normalized = fold(text);
 +        List<String> matches = new ArrayList<>();
 +        for (String phrase : phrases) {
 +            if (normalized.contains(phrase)) {
@@ -200,12 +205,10 @@ new file mode 100644
 +        return new Result(status, Collections.emptyList(), false);
 +    }
 +
-+    private static String trim(String value) {
-+        return EDGE_SPACES.matcher(value).replaceAll("");
-+    }
-+
 +    private static String fold(String value) {
-+        return Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
++        String visible = INVISIBLE.matcher(value).replaceAll("");
++        String spaced = SPACES.matcher(visible).replaceAll(" ").trim();
++        return Normalizer.normalize(spaced, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriModerationActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriModerationActivity.java
