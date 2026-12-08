@@ -1,0 +1,216 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java
+@@ -12,10 +12,13 @@
+ import android.widget.ScrollView;
+ 
+ import com.wireguard.android.backend.GoBackend;
++import com.wireguard.android.backend.Statistics;
+ import com.wireguard.android.backend.Tunnel;
+ import com.wireguard.config.Config;
++import com.wireguard.config.Peer;
+ 
+ import org.telegram.messenger.AndroidUtilities;
++import org.telegram.messenger.LocaleController;
+ import org.telegram.messenger.R;
+ import org.telegram.ui.ActionBar.ActionBar;
+ import org.telegram.ui.ActionBar.BaseFragment;
+@@ -32,9 +35,11 @@
+ final class AriVpnActivity extends BaseFragment {
+     private static final int IMPORT_PROFILE = 3831;
+     private static final int VPN_PERMISSION = 3832;
++    private static final long STATS_INTERVAL_MS = 3_000;
+     private static Client client;
+ 
+     private final Runnable render = this::render;
++    private final Runnable refreshStats = this::refreshStats;
+     private TextInfoPrivacyCell status;
+     private TextSettingsCell selectProfile;
+     private TextCheckCell scope;
+@@ -112,15 +117,35 @@
+         if (client != null) {
+             client.observer = render;
+             render();
++            AndroidUtilities.cancelRunOnUIThread(refreshStats);
++            refreshStats();
+         }
+     }
+ 
+     @Override
+     public void onPause() {
++        stopRefreshingStats();
++        super.onPause();
++    }
++
++    @Override
++    public void onFragmentDestroy() {
++        stopRefreshingStats();
++        super.onFragmentDestroy();
++    }
++
++    private void stopRefreshingStats() {
++        AndroidUtilities.cancelRunOnUIThread(refreshStats);
+         if (client != null && client.observer == render) {
+             client.observer = null;
+         }
+-        super.onPause();
++    }
++
++    private void refreshStats() {
++        if (client != null && client.observer == render) {
++            client.refreshStats();
++            AndroidUtilities.runOnUIThread(refreshStats, STATS_INTERVAL_MS);
++        }
+     }
+ 
+     private void render() {
+@@ -134,7 +159,18 @@
+             message = loading ? R.string.arigram_vpn_working : active ? R.string.arigram_vpn_up
+                     : client.profile == null ? R.string.arigram_vpn_no_profile : R.string.arigram_vpn_ready;
+         }
+-        status.setText(getString(message));
++        String statusText = getString(message);
++        if (message == R.string.arigram_vpn_up && client.profile != null) {
++            if (client.recentPeers > 0) {
++                statusText += "\n" + LocaleController.formatString(R.string.arigram_vpn_fresh_handshakes,
++                        client.recentPeers, client.profile.getPeers().size());
++            } else if (client.recentPeers == 0) {
++                statusText += "\n" + getString(R.string.arigram_vpn_no_fresh_handshake);
++            } else if (client.recentPeers == Client.STATS_UNAVAILABLE) {
++                statusText += "\n" + getString(R.string.arigram_vpn_stats_unavailable);
++            }
++        }
++        status.setText(statusText);
+         connection.setText(getString(active ? R.string.arigram_vpn_disconnect : R.string.arigram_vpn_connect), true);
+         scope.setTextAndCheck(getString(R.string.arigram_vpn_only_app), client.onlyAriGram, true);
+         setAvailable(selectProfile, !loading && !active);
+@@ -193,14 +229,20 @@
+     }
+ 
+     private static final class Client implements Tunnel {
++        private static final int STATS_PENDING = -1;
++        private static final int STATS_UNAVAILABLE = -2;
++
+         private final Context context;
+         private final ExecutorService worker = Executors.newSingleThreadExecutor();
+         private GoBackend backend;
+         private Config profile;
+         private boolean up;
+         private boolean busy;
++        private boolean readingStats;
+         private boolean onlyAriGram = true;
+         private int error;
++        private int recentPeers = STATS_PENDING;
++        private long tunnelGeneration;
+         private Runnable observer;
+ 
+         Client(Context context) {
+@@ -215,9 +257,50 @@
+         @Override
+         public void onStateChange(State state) {
+             AndroidUtilities.runOnUIThread(() -> {
+-                up = state == State.UP;
++                boolean active = state == State.UP;
++                if (up != active) {
++                    up = active;
++                    tunnelGeneration++;
++                    recentPeers = STATS_PENDING;
++                }
+                 changed();
+             });
++        }
++
++        void refreshStats() {
++            if (!up || busy || readingStats || profile == null) {
++                return;
++            }
++            Config selected = profile;
++            long generation = tunnelGeneration;
++            readingStats = true;
++            worker.execute(() -> {
++                int peers = countRecentPeers(selected);
++                AndroidUtilities.runOnUIThread(() -> {
++                    readingStats = false;
++                    if (up && tunnelGeneration == generation && peers != recentPeers) {
++                        recentPeers = peers;
++                        changed();
++                    }
++                });
++            });
++        }
++
++        private int countRecentPeers(Config selected) {
++            try {
++                Statistics statistics = backend.getStatistics(this);
++                long now = System.currentTimeMillis();
++                int count = 0;
++                for (Peer peer : selected.getPeers()) {
++                    Statistics.PeerStats stats = statistics.peer(peer.getPublicKey());
++                    if (stats != null && AriVpnHandshake.isRecent(stats.latestHandshakeEpochMillis(), now)) {
++                        count++;
++                    }
++                }
++                return count;
++            } catch (RuntimeException | LinkageError failure) {
++                return STATS_UNAVAILABLE;
++            }
+         }
+ 
+         void importProfile(Uri uri) {
+@@ -272,6 +355,9 @@
+         void completed() {
+             busy = false;
+             changed();
++            if (observer != null) {
++                refreshStats();
++            }
+         }
+ 
+         void fail(int message) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriVpnHandshake.java b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnHandshake.java
+new file mode 100644
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnHandshake.java
+@@ -0,0 +1,12 @@
++package org.telegram.ui;
++
++final class AriVpnHandshake {
++    private static final long FRESHNESS_MS = 180_000;
++
++    private AriVpnHandshake() {
++    }
++
++    static boolean isRecent(long handshakeTime, long now) {
++        return handshakeTime > 0 && handshakeTime <= now && now - handshakeTime <= FRESHNESS_MS;
++    }
++}
+diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -29,7 +29,10 @@
+     <string name="arigram_vpn_working">Working…</string>
+     <string name="arigram_vpn_no_profile">Choose a WireGuard profile from a server you have permission to use.</string>
+     <string name="arigram_vpn_ready">Profile loaded. You can connect now.</string>
+-    <string name="arigram_vpn_up">VPN interface is running. Server reachability depends on your profile and network.</string>
++    <string name="arigram_vpn_up">VPN interface is running.</string>
++    <string name="arigram_vpn_fresh_handshakes">Peers with a WireGuard handshake in the last 3 minutes: %1$d of %2$d</string>
++    <string name="arigram_vpn_no_fresh_handshake">No WireGuard handshake in the last 3 minutes.</string>
++    <string name="arigram_vpn_stats_unavailable">WireGuard statistics are unavailable.</string>
+     <string name="arigram_vpn_import_failed">Could not read the file as a WireGuard client profile.</string>
+     <string name="arigram_vpn_permission_denied">VPN permission was not granted.</string>
+     <string name="arigram_vpn_start_failed">Could not start the VPN. Check the profile and your network.</string>
+diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -29,7 +29,10 @@
+     <string name="arigram_vpn_working">Выполняется…</string>
+     <string name="arigram_vpn_no_profile">Выберите профиль WireGuard для сервера, которым вам разрешено пользоваться.</string>
+     <string name="arigram_vpn_ready">Профиль загружен. Можно подключаться.</string>
+-    <string name="arigram_vpn_up">Интерфейс VPN запущен. Доступность сервера зависит от профиля и сети.</string>
++    <string name="arigram_vpn_up">Интерфейс VPN запущен.</string>
++    <string name="arigram_vpn_fresh_handshakes">Рукопожатие WireGuard за последние 3 минуты: %1$d из %2$d пиров</string>
++    <string name="arigram_vpn_no_fresh_handshake">За последние 3 минуты не было рукопожатия WireGuard.</string>
++    <string name="arigram_vpn_stats_unavailable">Статистика WireGuard недоступна.</string>
+     <string name="arigram_vpn_import_failed">Не удалось прочитать файл как клиентский профиль WireGuard.</string>
+     <string name="arigram_vpn_permission_denied">Разрешение на VPN не предоставлено.</string>
+     <string name="arigram_vpn_start_failed">Не удалось запустить VPN. Проверьте профиль и подключение к сети.</string>

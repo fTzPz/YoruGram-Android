@@ -24,11 +24,14 @@ trap 'rm -rf -- "$output"' EXIT
 unzip -p "$2" classes.jar > "$output/tunnel.jar"
 classpath="$output/tunnel.jar:$android_jar"
 javac -cp "$classpath" -d "$output" \
-    "$client_sources/AriVpnProfile.java" "$client_sources/AriGuardLink.java" \
+    "$client_sources/AriVpnProfile.java" "$client_sources/AriVpnHandshake.java" \
+    "$client_sources/AriGuardLink.java" \
     "$client_sources/AriGuardMessage.java" "$client_sources/AriModeration.java" \
-    "$test_dir/AriVpnProfileTest.java" "$test_dir/AriGuardLinkTest.java" \
+    "$test_dir/AriVpnProfileTest.java" "$test_dir/AriVpnHandshakeTest.java" \
+    "$test_dir/AriGuardLinkTest.java" \
     "$test_dir/AriGuardMessageTest.java" "$test_dir/AriModerationTest.java"
 java -cp "$output:$classpath" org.telegram.ui.AriVpnProfileTest
+java -cp "$output:$classpath" org.telegram.ui.AriVpnHandshakeTest
 java -cp "$output:$classpath" org.telegram.ui.AriGuardLinkTest
 java -cp "$output:$classpath" org.telegram.ui.AriGuardMessageTest
 java -cp "$output:$classpath" org.telegram.ui.AriModerationTest
