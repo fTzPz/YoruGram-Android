@@ -10,6 +10,11 @@ public final class AriGuardMessageTest {
         expect("MrBeast uploaded a new video", Level.NO_SIGNAL);
         expect("Пришли мне код из смс", Level.HIGH, Signal.CREDENTIAL_REQUEST);
         expect("Send me your password", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Send\u2028me your password", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Send me\u2029your password", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Send me your\u0085password", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Пришли\u2028мне код из смс", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Pay\u2029a fee", Level.CAUTION, Signal.PAYMENT_REQUEST);
         expect("Введите ваш пароль", Level.HIGH, Signal.CREDENTIAL_REQUEST);
         expect("send your seed phrase", Level.HIGH, Signal.CREDENTIAL_REQUEST);
         expect("MrBeast giveaway! Claim your prize. Pay a fee. Act now.", Level.HIGH,
@@ -27,7 +32,7 @@ public final class AriGuardMessageTest {
         expect(null, Level.INVALID);
         expect("a".repeat(4001), Level.INVALID);
         expect("a".repeat(4000), Level.NO_SIGNAL);
-        System.out.println("20 offline message inspections passed");
+        System.out.println("25 offline message inspections passed");
     }
 
     private static void expect(String text, Level level, Signal... flags) {

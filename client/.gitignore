@@ -1,0 +1,4 @@
+.deps/
+.gradle/
+**/build/
+local.properties

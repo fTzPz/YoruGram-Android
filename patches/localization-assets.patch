@@ -1,0 +1,72 @@
+diff --git a/buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt b/buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt
+--- a/buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt
++++ b/buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt
+@@ -26,19 +26,19 @@
+             ) {
+                 stringsXml.from(
+                     telegramModule.fileTree("src/main/res/values") {
+-                        include("strings.xml")
++                        include("strings.xml", "arigram.xml")
+                     },
+                     project.fileTree("src/main/res/values") {
+-                        include("strings.xml")
++                        include("strings.xml", "arigram.xml")
+                     }
+                 )
+ 
+                 localizationFiles.from(
+                     telegramModule.fileTree("src/main/res") {
+-                        include("values-*/strings.xml")
++                        include("values-*/strings.xml", "values-*/arigram.xml")
+                     },
+                     project.fileTree("src/main/res") {
+-                        include("values-*/strings.xml")
++                        include("values-*/strings.xml", "values-*/arigram.xml")
+                     }
+                 )
+ 
+diff --git a/buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildPlugin.kt b/buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildPlugin.kt
+--- a/buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildPlugin.kt
++++ b/buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildPlugin.kt
+@@ -21,7 +21,7 @@
+             ) {
+                 localizationFiles.from(
+                     project.fileTree("src/main/res") {
+-                        include("values-*/strings.xml")
++                        include("values-*/strings.xml", "values-*/arigram.xml")
+                     }
+                 )
+ 
+diff --git a/TMessagesProj_AppStandalone/build.gradle b/TMessagesProj_AppStandalone/build.gradle
+--- a/TMessagesProj_AppStandalone/build.gradle
++++ b/TMessagesProj_AppStandalone/build.gradle
+@@ -45,7 +45,7 @@
+ 
+     androidResources {
+         noCompress += "pack"
+-        localeFilters += ["zz"]
++        localeFilters += ["zz", "ru"]
+     }
+ 
+     signingConfigs {
+diff --git a/buildSrc/src/main/kotlin/org/telegram/tasks/TelegramStringsTask.kt b/buildSrc/src/main/kotlin/org/telegram/tasks/TelegramStringsTask.kt
+--- a/buildSrc/src/main/kotlin/org/telegram/tasks/TelegramStringsTask.kt
++++ b/buildSrc/src/main/kotlin/org/telegram/tasks/TelegramStringsTask.kt
+@@ -256,7 +256,7 @@
+ 
+         val discard = strings
+             .asSequence()
+-            .filterNot { GENERATED_EXCLUSIONS.contains(it) }
++            .filterNot { GENERATED_EXCLUSIONS.contains(it) || it.startsWith("arigram_") }
+             .joinToString(", ") { "@string/$it" }
+ 
+         rawDir.resolve("strings_discard.xml")
+diff --git a/TMessagesProj/src/main/res/raw/arigram_keep.xml b/TMessagesProj/src/main/res/raw/arigram_keep.xml
+new file mode 100644
+--- /dev/null
++++ b/TMessagesProj/src/main/res/raw/arigram_keep.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- AriGram labels are also read by Android framework dialogs and Toasts. -->
++<resources xmlns:tools="http://schemas.android.com/tools"
++    tools:keep="@string/arigram_*" />

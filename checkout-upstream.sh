@@ -26,7 +26,11 @@ git -C "$destination" apply --check "$root/patches/arimoderation.patch"
 git -C "$destination" apply "$root/patches/arimoderation.patch"
 git -C "$destination" apply --check "$root/patches/arivpn-handshake.patch"
 git -C "$destination" apply "$root/patches/arivpn-handshake.patch"
+git -C "$destination" apply --check "$root/patches/arivpn-client.patch"
+git -C "$destination" apply "$root/patches/arivpn-client.patch"
+git -C "$destination" apply --check "$root/patches/localization-assets.patch"
+git -C "$destination" apply "$root/patches/localization-assets.patch"
 git -C "$destination" diff --check
 if [[ "${2:-}" == "--submodules" ]]; then
-    git -C "$destination" submodule update --init --recursive
+    git -C "$destination" submodule update --init --recursive --depth=1
 fi

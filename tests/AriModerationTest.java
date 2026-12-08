@@ -13,11 +13,20 @@ public final class AriModerationTest {
         expect("обычное сообщение", "реклама", false, Status.CHECKED, false);
         expect("https://t.me/+token_1", "", true, Status.CHECKED, true);
         expect("(t.me/+token_1)", "", true, Status.CHECKED, true);
+        expect("\"https://t.me/+token_1\"", "", true, Status.CHECKED, true);
+        expect("'t.me/+token_1'", "", true, Status.CHECKED, true);
+        expect("«t.me/+token_1»", "", true, Status.CHECKED, true);
+        expect("“tg://join?invite=token”", "", true, Status.CHECKED, true);
+        expect("‘t.me/+token_1’", "", true, Status.CHECKED, true);
+        expect("{t.me/+token_1}", "", true, Status.CHECKED, true);
+        expect("<https://t.me/+token_1>", "", true, Status.CHECKED, true);
         expect("[HTTPS://Telegram.Me/JOINCHAT/Ab-c_0]", "", true, Status.CHECKED, true);
         expect("join\u00a0tg://join?invite=token", "", true, Status.CHECKED, true);
         expect("https://t.me/channel", "", true, Status.CHECKED, false);
         expect("https://t.me.example/+token", "", true, Status.CHECKED, false);
         expect("https://example.com/t.me/+token", "", true, Status.CHECKED, false);
+        expect("user@t.me/+token", "", true, Status.CHECKED, false);
+        expect("https://not-t.me/+token", "", true, Status.CHECKED, false);
         expect("https://t.me/+", "", true, Status.CHECKED, false);
         expect("https://t.me/+token", "token", false, Status.CHECKED, false, "token");
         expect("text", "\n\u00a0\n", false, Status.NO_RULES, false);
@@ -26,7 +35,7 @@ public final class AriModerationTest {
         expect("x", "x".repeat(1001), true, Status.INVALID_RULES, false);
         expect("x".repeat(4000), "x".repeat(1000), false,
                 Status.CHECKED, false, "x".repeat(1000));
-        System.out.println("18 offline moderation checks passed");
+        System.out.println("27 offline moderation checks passed");
     }
 
     private static void expect(String text, String rules, boolean checkInvites,

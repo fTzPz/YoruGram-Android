@@ -1,0 +1,462 @@
+package app.arigram.vpn;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.net.VpnService;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.text.DateFormat;
+import java.util.Date;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+/** Original AriGram-style standalone UI. Launcher intents never import or start a tunnel. */
+public final class MainActivity extends Activity {
+    private static final int FILE_SUBSCRIPTION = 100, FILE_WIREGUARD = 101, VPN_PERMISSION = 102;
+    private static final int VIOLET = 0xff8758f4, INK = 0xff251d38, MUTED = 0xff716a80, PALE = 0xfff4f2fa;
+    private VpnRuntime runtime;
+    private ScrollView scroll;
+    private LinearLayout content;
+    private boolean useReality = true, useAccount, awaitingPermission, permissionForReality, permissionForAccount;
+    private boolean renderedExpired;
+    private final Runnable renderListener = this::render;
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            runtime.refreshStats();
+            VpnSubscription subscription = useAccount ? runtime.account.catalog : runtime.subscriptions.subscription();
+            boolean expired = subscription != null && subscription.isExpired(System.currentTimeMillis() / 1000);
+            if (expired != renderedExpired) render();
+            runtime.ui.postDelayed(this, 3000);
+        }
+    };
+
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        runtime = VpnRuntime.get(this);
+        if (saved != null) {
+            useReality = saved.getBoolean("reality", true);
+            useAccount = saved.getBoolean("vpn_account", false);
+            awaitingPermission = saved.getBoolean("permission", false);
+            permissionForReality = saved.getBoolean("permission_reality", true);
+            permissionForAccount = saved.getBoolean("permission_account", false);
+        } else if (runtime.up) useReality = false;
+        else useAccount = runtime.reality.accountTunnel;
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        scroll = new ScrollView(this);
+        scroll.setFillViewport(true); scroll.setBackgroundColor(PALE);
+        content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(16), dp(20), dp(28));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        setContentView(scroll);
+        render();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        out.putBoolean("reality", useReality); out.putBoolean("permission", awaitingPermission);
+        out.putBoolean("vpn_account", useAccount); out.putBoolean("permission_account", permissionForAccount);
+        out.putBoolean("permission_reality", permissionForReality);
+        super.onSaveInstanceState(out);
+    }
+
+    @Override protected void onResume() {
+        super.onResume(); runtime.observer = renderListener;
+        render();
+        runtime.ui.removeCallbacks(tick); tick.run();
+    }
+
+    @Override protected void onPause() {
+        runtime.ui.removeCallbacks(tick);
+        if (runtime.observer == renderListener) runtime.observer = null;
+        super.onPause();
+    }
+
+    private boolean locked() { return runtime.up || runtime.busy || runtime.reality.active() || runtime.reality.busy() || awaitingPermission; }
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private void render() {
+        if (content == null || isFinishing()) return;
+        if (runtime.account.pairing != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        int scrollY = scroll.getScrollY();
+        content.removeAllViews();
+        text(content, "A R I G R A M", 12, VIOLET, true);
+        TextView heading = text(content, "AriVPN", 30, INK, true);
+        heading.setPadding(0, dp(4), 0, 0);
+        text(content, "Своя сеть. Под твоим контролем.", 14, MUTED, false);
+        space(content, 22);
+
+        LinearLayout hero = panel(content, true);
+        text(hero, "ТВОЁ ПОДКЛЮЧЕНИЕ", 11, 0xffeee5ff, true);
+        String state;
+        if (runtime.up) state = "WireGuard включён";
+        else if (runtime.reality.state.equals("HTTPS_VERIFIED")) state = "HTTPS через VPN проверен";
+        else if (runtime.reality.active()) state = "VPN-интерфейс включён";
+        else if (locked()) state = "Выполняется…";
+        else state = "Не подключено";
+        TextView stateText = text(hero, state, 24, Color.WHITE, true);
+        stateText.setPadding(0, dp(12), 0, dp(8));
+        String detail;
+        if (runtime.up) {
+            detail = runtime.freshPeers >= 0 ? "Свежие рукопожатия: " + runtime.freshPeers + " из " + runtime.profile.getPeers().size()
+                    : "Статистика рукопожатий пока недоступна";
+            detail += "\nЭто не измерение скорости или доступности всех сайтов.";
+        } else if (runtime.reality.active()) {
+            detail = runtime.reality.node + (runtime.reality.state.equals("HTTPS_VERIFIED")
+                    ? "\nУспешный HTTPS-запрос к серверу подписки через этот туннель."
+                    : "\nПередача данных ещё не подтверждена HTTPS-проверкой.");
+        } else if (useReality) {
+            VpnSubscription.Node node = useAccount ? runtime.account.selected() : runtime.subscriptions.selected();
+            if (node != null) detail = "Выбран: " + node.name + " · VLESS / REALITY";
+            else detail = useAccount ? "Войди через кабинет AriGram и дождись готовности узлов."
+                    : "Добавь подписку AriVPN и выбери сервер.";
+        } else detail = runtime.profile == null ? "Добавь клиентский файл WireGuard." : "Профиль WireGuard готов к подключению.";
+        text(hero, detail, 13, 0xffeee5ff, false);
+        space(hero, 16);
+        boolean active = runtime.up || runtime.reality.active();
+        boolean canConnect = canConnectSelected();
+        button(hero, active ? "Отключить" : "Подключить", () -> toggleConnection(),
+                active || (!locked() && canConnect), true);
+
+        space(content, 18);
+        LinearLayout modes = new LinearLayout(this);
+        content.addView(modes);
+        mode(modes, "Аккаунт", true, true);
+        mode(modes, "Ссылка", true, false);
+        mode(modes, "WireGuard", false, false);
+        if (!runtime.reality.error.isEmpty()) warning(content, error(runtime.reality.error));
+        if (runtime.wireGuardError != null) warning(content, runtime.wireGuardError);
+
+        renderAccount();
+
+        space(content, 18);
+        LinearLayout managed = panel(content, false);
+        text(managed, "Подписка AriVPN", 19, INK, true);
+        text(managed, "Импортируй ссылку кабинета, JSON-манифест или VLESS-профиль.", 13, MUTED, false);
+        space(managed, 12);
+        boolean canManage = !locked() && !runtime.subscriptionBusy();
+        button(managed, "Добавить подписку", this::chooseImport, canManage, false);
+        VpnSubscription subscription = runtime.subscriptions.subscription();
+        VpnSubscriptionSource source = runtime.subscriptions.source();
+        VpnSubscription current = useAccount ? runtime.account.catalog : subscription;
+        renderedExpired = current != null && current.isExpired(System.currentTimeMillis() / 1000);
+        if (runtime.subscriptionBusy()) text(managed, "Обрабатываем подписку…", 13, VIOLET, false);
+        if (runtime.subscriptionStorageError != null) warning(managed, runtime.subscriptionStorageError);
+        if (runtime.subscriptions.error() != null) {
+            warning(managed, error(runtime.subscriptions.error().name())
+                    + (subscription == null ? "" : " Предыдущий список сохранён."));
+        }
+        if (source != null) {
+            text(managed, "Источник: " + source.origin, 12, MUTED, false);
+            if (subscription == null || runtime.subscriptions.accessBlocked()) {
+                text(managed, "Перед подключением обнови серверы, чтобы подтвердить доступ.", 12, MUTED, false);
+            }
+            button(managed, "Обновить серверы", () -> runtime.importSubscription(source::fetch, source), canManage, false);
+        }
+        if (subscription != null) {
+            space(managed, 14);
+            text(managed, subscription.title, 16, INK, true);
+            if (source == null) text(managed, "Источник: импортированный файл или профиль", 12, MUTED, false);
+            String expiry = subscription.expiresAt == 0 ? "Срок не указан в VLESS-профиле."
+                    : (subscription.isExpired(System.currentTimeMillis() / 1000) ? "Срок VPN-ссылки истёк: " : "VPN-ссылка действует до ") + date(subscription.expiresAt);
+            text(managed, expiry + "\nСрок VPN-ссылки считается отдельно от Premium.", 12, MUTED, false);
+            text(managed, "Обновлено: " + date(runtime.subscriptions.updatedAt()), 12, MUTED, false);
+            space(managed, 8);
+            text(managed, "Серверы · " + subscription.nodes.size(), 16, INK, true);
+            for (VpnSubscription.Node node : subscription.nodes) {
+                boolean selected = runtime.subscriptions.selected() != null && node.id.equals(runtime.subscriptions.selected().id);
+                LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(dp(14), dp(12), dp(14), dp(12));
+                GradientDrawable background = rounded(selected ? 0xfff1eaff : 0xfffaf9fc, 14);
+                if (selected) background.setStroke(dp(1), VIOLET);
+                row.setBackground(background);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(8);
+                managed.addView(row, params);
+                text(row, (selected ? "●  " : "○  ") + node.name, 15, selected ? VIOLET : INK, true);
+                text(row, (node.country.equals("--") ? "" : node.country + " · ") + "VLESS / REALITY"
+                        + (node.tier.equals("UNKNOWN") ? "" : " · " + node.tier), 12, MUTED, false);
+                row.setEnabled(canManage);
+                row.setOnClickListener(view -> { useReality = true; useAccount = false; runtime.selectSubscription(node.id); render(); });
+            }
+        }
+        if (subscription != null || source != null || runtime.savedSubscriptionUnreadable) {
+            button(managed, "Удалить подписку", () -> new AlertDialog.Builder(this)
+                    .setTitle("Удалить подписку?").setMessage("Приложение удалит подписку с этого устройства. Управлять серверным доступом можно в кабинете.")
+                    .setNegativeButton("Отмена", null).setPositiveButton("Удалить", (dialog, which) -> runtime.forgetSubscription()).show(),
+                    canManage, false);
+        }
+        if (source != null) button(managed, "Открыть кабинет AriGram", () -> openAccount(source.origin), true, false);
+
+        space(content, 16);
+        LinearLayout wireguard = panel(content, false);
+        text(wireguard, "Свой профиль WireGuard", 18, INK, true);
+        text(wireguard, runtime.profile == null ? "Файл .conf от разрешённого сервера."
+                : "Профиль загружен · пиров: " + runtime.profile.getPeers().size(), 13, MUTED, false);
+        button(wireguard, "Импортировать WireGuard", () -> openFile(FILE_WIREGUARD), !locked(), false);
+        if (runtime.profile != null) button(wireguard, "Забыть профиль WireGuard", () -> {
+            runtime.profile = null; runtime.wireGuardError = null; render();
+        }, !locked(), false);
+        text(wireguard, "WireGuard применяет маршруты профиля ко всем приложениям. Перед сменой протокола отключи текущий туннель.", 12, MUTED, false);
+        space(content, 20);
+        text(content, "Подписка сохраняется в зашифрованном виде. Профиль WireGuard нужно импортировать заново после перезапуска приложения.", 12, MUTED, false);
+        space(content, 8);
+        text(content, "AriVPN " + getResources().getString(R.string.arivpn_version) + " · экспериментальная Android-сборка\nЯдро Xray 26.11.9 · WireGuard\nПроверка HTTPS не является тестом скорости, SLA или гарантией отсутствия утечек.", 11, MUTED, false);
+        button(content, "Лицензии и исходники компонентов", this::showLicenses, true, false);
+        scroll.post(() -> scroll.scrollTo(0, scrollY));
+    }
+
+    private void renderAccount() {
+        NativeVpnAccount account = runtime.account;
+        space(content, 18);
+        LinearLayout panel = panel(content, false);
+        text(panel, "Вход через AriGram", 19, INK, true);
+        if (account.message != null) text(panel, account.message, 13, MUTED, false);
+        if (account.signingIn()) {
+            VpnPairingClient.Pairing pairing = account.pairing;
+            if (pairing != null) {
+                text(panel, pairing.code, 24, VIOLET, true);
+                text(panel, "Введи этот код в кабинете " + account.accountOrigin() + ".", 13, MUTED, false);
+                button(panel, "Подтвердить в браузере", () -> openWebsite(pairing.verificationUrl), true, false);
+            }
+            button(panel, "Отменить вход", account::cancel, !account.cancelling(), false);
+        } else if (account.signedInOrigin() != null) {
+            text(panel, account.signedInOrigin(), 13, MUTED, false);
+            if (account.catalog != null) {
+                text(panel, "Доступ до " + date(account.catalog.expiresAt), 13, MUTED, false);
+                for (VpnSubscription.Node node : account.catalog.nodes) {
+                    VpnSubscription.Node selected = account.selected();
+                    String label = (selected != null && selected.id.equals(node.id) ? "●  " : "○  ") + node.name;
+                    button(panel, label, () -> {
+                        useReality = true;
+                        useAccount = true;
+                        account.select(node.id);
+                    }, !locked(), false);
+                }
+            }
+            button(panel, "Обновить серверы аккаунта", account::refresh, !account.busy, false);
+            button(panel, "Выйти и отозвать профиль", () -> new AlertDialog.Builder(this).setTitle("Выйти из AriVPN?")
+                    .setMessage("AriVPN отключит подключение аккаунта и запросит отзыв VPN-профиля в кабинете.")
+                    .setNegativeButton("Отмена", null).setPositiveButton("Выйти", (dialog, which) -> account.close(true)).show(),
+                    !account.busy, false);
+        } else if (account.unreadable) {
+            button(panel, "Удалить запись входа", () -> account.close(false), !account.busy, false);
+        } else {
+            button(panel, "Войти через кабинет", this::chooseAccountOrigin, !account.busy && !locked(), false);
+        }
+        if (account.pairing == null && account.accountOrigin() != null) {
+            button(panel, "Открыть кабинет", () -> openAccount(account.accountOrigin()), true, false);
+        }
+    }
+
+    private void chooseAccountOrigin() {
+        EditText input = new EditText(this);
+        input.setSaveEnabled(false);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setHint("https://");
+        if (runtime.account.accountOrigin() != null) input.setText(runtime.account.accountOrigin());
+        new AlertDialog.Builder(this).setTitle("Адрес кабинета AriGram").setView(input)
+                .setNegativeButton("Отмена", null).setPositiveButton("Проверить", (dialog, which) -> {
+                    try {
+                        String origin = VpnPairingClient.origin(input.getText().toString().trim());
+                        new AlertDialog.Builder(this).setTitle("Подтверди адрес кабинета")
+                                .setMessage(origin + "\nПродолжай, если это доверенный кабинет AriGram.")
+                                .setNegativeButton("Отмена", null).setPositiveButton("Запросить код", (confirm, action) -> {
+                                    useReality = true;
+                                    useAccount = true;
+                                    runtime.account.start(origin);
+                                }).show();
+                    } catch (java.io.IOException e) { toast("Введи HTTPS-адрес кабинета без пути или параметров."); }
+                }).show();
+    }
+
+    private void mode(LinearLayout row, String label, boolean reality, boolean account) {
+        Button button = new Button(this); button.setText(label); button.setAllCaps(false);
+        boolean selected = useReality == reality && (!reality || useAccount == account);
+        button.setTextColor(selected ? Color.WHITE : VIOLET);
+        button.setBackground(rounded(selected ? VIOLET : 0xffeae3f8, 14));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1); params.setMargins(dp(3), 0, dp(3), 0);
+        row.addView(button, params); button.setEnabled(!locked()); button.setAlpha(locked() ? .6f : 1f);
+        button.setOnClickListener(view -> { useReality = reality; useAccount = account; render(); });
+    }
+
+    private boolean canConnectSelected() {
+        if (!useReality) return runtime.profile != null;
+        if (useAccount) return runtime.account.canConnect();
+        return runtime.subscriptions.canUse(System.currentTimeMillis() / 1000) && !runtime.subscriptionBusy();
+    }
+
+    private void toggleConnection() {
+        if (runtime.up) { runtime.connect(false); return; }
+        if (runtime.reality.active()) { runtime.reality.stop(); return; }
+        if (locked()) return;
+        if (!canConnectSelected()) return;
+        permissionForReality = useReality;
+        permissionForAccount = useAccount;
+        try {
+            Intent request = VpnService.prepare(this);
+            if (request == null) { startSelected(); return; }
+            awaitingPermission = true; render(); startActivityForResult(request, VPN_PERMISSION);
+        } catch (RuntimeException e) { awaitingPermission = false; toast("Не удалось запросить разрешение VPN."); render(); }
+    }
+
+    private void startSelected() {
+        if (runtime.up || runtime.reality.active() || runtime.busy || runtime.reality.busy()) return;
+        if (permissionForReality) {
+            if (permissionForAccount) {
+                VpnSubscription.Node selected = runtime.account.selected();
+                if (selected != null && runtime.account.canConnect()) {
+                    runtime.reality.start(runtime.account.catalog, selected.id, runtime.account.signedInOrigin(), true);
+                }
+            } else {
+                VpnSubscription.Node selected = runtime.subscriptions.selected();
+                if (selected != null && !runtime.subscriptionBusy() && runtime.subscriptions.canUse(System.currentTimeMillis() / 1000)) {
+                    VpnSubscriptionSource source = runtime.subscriptions.source();
+                    runtime.reality.start(runtime.subscriptions.subscription(), selected.id, source == null ? "" : source.origin, false);
+                }
+            }
+        } else runtime.connect(true);
+    }
+
+    private void chooseImport() {
+        new AlertDialog.Builder(this).setTitle("Добавить подписку")
+                .setItems(new String[]{"Вставить HTTPS-ссылку или VLESS", "Открыть файл JSON / VLESS"}, (dialog, which) -> {
+                    if (which == 0) paste(); else openFile(FILE_SUBSCRIPTION);
+                }).setNegativeButton("Отмена", null).show();
+    }
+
+    private void paste() {
+        EditText input = new EditText(this); input.setSaveEnabled(false); input.setSingleLine(false);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        input.setHint("https://… или vless://…"); input.setPadding(dp(24), dp(12), dp(24), dp(12));
+        if (Build.VERSION.SDK_INT >= 26) input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Вставить подписку")
+                .setMessage("Вставь ссылку вручную. Приложение не читает буфер обмена автоматически.")
+                .setView(input).setNegativeButton("Отмена", (value, which) -> input.setText(""))
+                .setPositiveButton("Импортировать", (value, which) -> {
+                    String text = input.getText().toString().trim(); input.setText("");
+                    if (text.startsWith("https://")) {
+                        try { confirmSource(VpnSubscriptionSource.parse(text)); }
+                        catch (VpnInputException e) { toast(error(e.code.name())); }
+                    } else runtime.importSubscription(() -> VpnSubscription.parse(text), null);
+                }).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+
+    private void confirmSource(VpnSubscriptionSource source) {
+        new AlertDialog.Builder(this).setTitle("Источник подписки")
+                .setMessage("Загрузить подписку с " + source.origin + "?\n\nСекретная ссылка будет отправлена только этому HTTPS-сайту. Перенаправления запрещены. VPN не включится автоматически.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Загрузить", (dialog, which) -> runtime.importSubscription(source::fetch, source)).show();
+    }
+
+    private void openFile(int request) {
+        try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), request); }
+        catch (ActivityNotFoundException e) { toast("На устройстве недоступен выбор файлов."); }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == VPN_PERMISSION) {
+            awaitingPermission = false;
+            if (result == RESULT_OK) startSelected(); else toast("Разрешение VPN не предоставлено.");
+            render(); return;
+        }
+        if (result != RESULT_OK || data == null || data.getData() == null || locked()) return;
+        if (request == FILE_SUBSCRIPTION) runtime.importSubscriptionFile(data.getData());
+        if (request == FILE_WIREGUARD) { useReality = false; useAccount = false; runtime.importWireGuard(data.getData()); }
+    }
+
+    private void openAccount(String origin) { openWebsite(origin + "/"); }
+
+    private void openWebsite(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); }
+        catch (ActivityNotFoundException e) { toast("Браузер недоступен."); }
+    }
+    private void showLicenses() {
+        try {
+            StringBuilder notices = new StringBuilder();
+            for (String name : new String[]{"ANDROID_LIBXRAY_NOTICES.md", "ANDROID_THIRD_PARTY_NOTICES.md"}) {
+                try (InputStream input = getAssets().open("licenses/" + name)) {
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192]; int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        if (bytes.size() + count > 1_048_576) throw new IllegalStateException();
+                        bytes.write(buffer, 0, count);
+                    }
+                    notices.append(new String(bytes.toByteArray(), StandardCharsets.UTF_8)).append("\n\n");
+                }
+            }
+            TextView text = new TextView(this); text.setText(notices); text.setTextSize(12); text.setTextIsSelectable(true);
+            text.setPadding(dp(20), dp(10), dp(20), dp(10));
+            ScrollView view = new ScrollView(this); view.addView(text);
+            new AlertDialog.Builder(this).setTitle("Лицензии и исходники").setView(view).setPositiveButton("Закрыть", null).show();
+        } catch (Exception e) { toast("Тексты лицензий недоступны в этой сборке."); }
+    }
+    private void toast(String value) { Toast.makeText(this, value, Toast.LENGTH_LONG).show(); }
+    private String date(long seconds) { return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(seconds * 1000)); }
+
+    private String error(String code) {
+        switch (code) {
+            case "INPUT_TOO_LARGE": return "Подписка превышает допустимый размер.";
+            case "SOURCE_NOT_ALLOWED": return "Нужна HTTPS-ссылка AriGram без порта, перенаправлений и дополнительных параметров.";
+            case "SUBSCRIPTION_UNAVAILABLE": return "Подписка недоступна: проверь срок, тариф и отзыв ссылки в кабинете.";
+            case "NODES_PENDING": return "Серверы ещё не подтвердили доступ. Повтори обновление позже.";
+            case "FETCH_FAILED": return "Не удалось загрузить подписку по защищённому соединению.";
+            case "EXPIRED": return "Срок VPN-ссылки истёк. Обнови или перевыпусти её в кабинете.";
+            case "ENGINE_UNAVAILABLE": return "Не удалось подтвердить запуск VPN. Проверь сеть и системное разрешение.";
+            default: return "Формат подписки не поддерживается или содержит недопустимые параметры.";
+        }
+    }
+
+    private LinearLayout panel(LinearLayout parent, boolean hero) {
+        LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.VERTICAL);
+        view.setPadding(dp(20), dp(20), dp(20), dp(20));
+        GradientDrawable background = hero ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff6b42ca, 0xff996cf5}) : rounded(Color.WHITE, 24);
+        background.setCornerRadius(dp(24)); view.setBackground(background);
+        parent.addView(view, new LinearLayout.LayoutParams(-1, -2)); return view;
+    }
+    private GradientDrawable rounded(int color, int radius) {
+        GradientDrawable value = new GradientDrawable(); value.setColor(color); value.setCornerRadius(dp(radius)); return value;
+    }
+    private TextView text(LinearLayout parent, String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color);
+        view.setLineSpacing(dp(3), 1); if (bold) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        parent.addView(view, new LinearLayout.LayoutParams(-1, -2)); return view;
+    }
+    private void warning(LinearLayout parent, String value) { TextView view = text(parent, value, 13, 0xff9c4268, false); view.setPadding(0, dp(10), 0, dp(6)); }
+    private void space(LinearLayout parent, int height) { parent.addView(new View(this), new LinearLayout.LayoutParams(1, dp(height))); }
+    private void button(LinearLayout parent, String label, Runnable action, boolean enabled, boolean primary) {
+        Button view = new Button(this); view.setText(label); view.setAllCaps(false); view.setTextSize(14);
+        view.setTextColor(primary ? VIOLET : INK); view.setGravity(Gravity.CENTER);
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x228758f4), rounded(primary ? Color.WHITE : 0xfff2edf9, 14), null));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(50)); params.topMargin = dp(8);
+        parent.addView(view, params); view.setEnabled(enabled); view.setAlpha(enabled ? 1f : .45f);
+        view.setOnClickListener(clicked -> action.run());
+    }
+}

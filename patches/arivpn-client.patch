@@ -1,0 +1,71 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriVpnActivity.java
+@@ -4,12 +4,15 @@
+ 
+ import android.app.Activity;
+ import android.content.Context;
++import android.content.ComponentName;
++import android.content.ActivityNotFoundException;
+ import android.content.Intent;
+ import android.net.Uri;
+ import android.net.VpnService;
+ import android.view.View;
+ import android.widget.LinearLayout;
+ import android.widget.ScrollView;
++import android.widget.Toast;
+ 
+ import com.wireguard.android.backend.GoBackend;
+ import com.wireguard.android.backend.Statistics;
+@@ -69,6 +72,7 @@
+         LinearLayout rows = new LinearLayout(context);
+         rows.setOrientation(LinearLayout.VERTICAL);
+         scroll.addView(rows);
++        addRow(rows, R.string.arigram_vpn_open_client, this::openStandaloneClient);
+         status = new TextInfoPrivacyCell(context);
+         rows.addView(status);
+         selectProfile = addRow(rows, R.string.arigram_vpn_import, () -> {
+@@ -102,6 +106,23 @@
+         return fragmentView;
+     }
+ 
++    private void openStandaloneClient() {
++        Activity activity = getParentActivity();
++        if (activity == null) return;
++        // Explicit package/class, no subscription or credential extras.
++        for (String target : new String[]{"app.arigram.vpn", "app.arigram.vpn.debug"}) {
++            try {
++                activity.startActivity(new Intent(Intent.ACTION_MAIN)
++                        .setComponent(new ComponentName(target, "app.arigram.vpn.MainActivity"))
++                        .addCategory(Intent.CATEGORY_LAUNCHER));
++                return;
++            } catch (ActivityNotFoundException | SecurityException ignored) {
++                // Try the separately installed local-debug package next.
++            }
++        }
++        Toast.makeText(activity, R.string.arigram_vpn_client_missing, Toast.LENGTH_LONG).show();
++    }
++
+     private TextSettingsCell addRow(LinearLayout rows, int title, Runnable action) {
+         TextSettingsCell row = new TextSettingsCell(rows.getContext(), getResourceProvider());
+         row.setText(getString(title), true);
+diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -1,4 +1,6 @@
+ <resources>
++    <string name="arigram_vpn_open_client">Open the AriVPN app</string>
++    <string name="arigram_vpn_client_missing">Install the separate AriVPN app first. The built-in WireGuard controls remain available here.</string>
+     <string name="arigram_app_name">AriGram</string>
+     <string name="arigram_services">AriGram account and tools</string>
+     <string name="arigram_services_unconfigured">The AriGram service URL has not been configured for this build.</string>
+diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -1,4 +1,6 @@
+ <resources>
++    <string name="arigram_vpn_open_client">Открыть приложение AriVPN</string>
++    <string name="arigram_vpn_client_missing">Сначала установи отдельное приложение AriVPN. Встроенное подключение WireGuard остаётся доступным здесь.</string>
+     <string name="arigram_app_name">AriGram</string>
+     <string name="arigram_services">Аккаунт и инструменты AriGram</string>
+     <string name="arigram_services_unconfigured">Адрес сервиса AriGram для этой сборки не настроен.</string>

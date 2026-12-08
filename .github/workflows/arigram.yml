@@ -163,6 +163,7 @@ jobs:
             echo 'CMAKE_CXX_COMPILER_LAUNCHER=ccache'
           } >> "$GITHUB_ENV"
       - name: Build the selected APK
+        id: assemble-apk
         working-directory: upstream
         env:
           ARIGRAM_TELEGRAM_API_ID: ${{ secrets.ARIGRAM_TELEGRAM_API_ID }}
@@ -182,6 +183,9 @@ jobs:
           if [ -n "$FIREBASE_CONFIG" ]; then
             printf '%s' "$FIREBASE_CONFIG" > TMessagesProj_AppStandalone/google-services.json
             export ARIGRAM_ENABLE_FIREBASE=1
+            echo 'fcm=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'fcm=false' >> "$GITHUB_OUTPUT"
           fi
           if [ "$ARIGRAM_BUILD_VARIANT" = pilot ]; then
             export ARIGRAM_ANDROID_PILOT=1 ARIGRAM_ANDROID_ARM64_ONLY=1
@@ -208,40 +212,28 @@ jobs:
         shell: bash
         env:
           ARIGRAM_BUILD_VARIANT: ${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot') || 'debug' }}
+          ARIGRAM_FCM_CONFIGURED: ${{ steps.assemble-apk.outputs.fcm }}
+          ARIGRAM_SERVICE_CONFIGURED: ${{ vars.ARIGRAM_SERVICE_ORIGIN != '' }}
         run: |
           set -euo pipefail
           apk_variant=$ARIGRAM_BUILD_VARIANT
-          expected_package=app.arigram.messenger.web
           if [ "$ARIGRAM_BUILD_VARIANT" = pilot ]; then
             apk_variant=debug
-            expected_package=app.arigram.messenger.web.pilot
           fi
           apk="upstream/TMessagesProj_AppStandalone/build/outputs/apk/afat/$apk_variant/app.apk"
           if [ ! -f "$apk" ]; then
             apk="upstream/TMessagesProj_AppStandalone/build/intermediates/apk/afat/$apk_variant/app.apk"
           fi
           test -f "$apk"
-          build_tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$build_tools/apksigner" verify --print-certs "$apk"
-          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/arigram-badging.txt"
-          grep -Fq "package: name='$expected_package'" "$RUNNER_TEMP/arigram-badging.txt"
-          unzip -Z1 "$apk" > "$RUNNER_TEMP/arigram-apk-entries.txt"
-          expected_abis=(arm64-v8a)
-          if [ "$ARIGRAM_BUILD_VARIANT" != pilot ]; then
-            expected_abis+=(armeabi-v7a)
-          fi
-          for abi in "${expected_abis[@]}"; do
-            for library in libtmessages.49.so libtwidget.so libwg-go.so; do
-              if ! grep -Fxq "lib/$abi/$library" "$RUNNER_TEMP/arigram-apk-entries.txt"; then
-                echo "::error::Missing $library for $abi in the APK."
-                exit 1
-              fi
-            done
-          done
-          mkdir -p artifacts
-          cp "$apk" "artifacts/AriGram-Android-$ARIGRAM_BUILD_VARIANT.apk"
+          artifact="AriGram-Android-$ARIGRAM_BUILD_VARIANT.apk"
+          install -D -m 0644 "$apk" "artifacts/$artifact"
+          python3 tests/verify-apk.py upstream "artifacts/$artifact" \
+            --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --variant "$ARIGRAM_BUILD_VARIANT" --project-commit "$GITHUB_SHA" \
+            --api-parameters workflow-configured --fcm "$ARIGRAM_FCM_CONFIGURED" \
+            --service-origin "$ARIGRAM_SERVICE_CONFIGURED" > artifacts/manifest.json
           cd artifacts
-          sha256sum "AriGram-Android-$ARIGRAM_BUILD_VARIANT.apk" > SHA256SUMS
+          sha256sum "$artifact" > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: AriGram-Android-${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot-signing-input') || 'debug' }}

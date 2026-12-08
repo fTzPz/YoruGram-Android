@@ -1303,7 +1303,7 @@ new file mode 100644
 +            if (host.startsWith("[") || IPV4.matcher(comparisonHost).matches()
 +                    || NUMERIC_HOST.matcher(comparisonHost).matches()) {
 +                warnings.add(Warning.IP_ADDRESS);
-+            } else if (host.indexOf('.') < 0) {
++            } else if (comparisonHost.indexOf('.') < 0) {
 +                warnings.add(Warning.SINGLE_LABEL);
 +            }
 +            if (host.startsWith("xn--") || host.contains(".xn--")) {
@@ -1330,7 +1330,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java b/
 new file mode 100644
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,70 @@
 +package org.telegram.ui;
 +
 +import java.text.Normalizer;
@@ -1375,6 +1375,7 @@ new file mode 100644
 +    private static final Pattern QR = Pattern.compile(
 +        "(?<!" + WORD + ")(?:scan|сканиру\\p{L}*|отсканиру\\p{L}*).{0,35}(?<!"+WORD+")qr(?!" + WORD + ").{0,45}(?:login|sign\\s+in|вход\\p{L}*|авторизац\\p{L}*)", FLAGS);
 +    private static final Pattern FORMAT = Pattern.compile("\\p{Cf}");
++    private static final Pattern WHITESPACE = Pattern.compile("[\\s\\p{Z}\\u0085]+");
 +
 +    private AriGuardMessage() {}
 +
@@ -1385,6 +1386,7 @@ new file mode 100644
 +        }
 +        String text = FORMAT.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC)
 +            .toLowerCase(Locale.ROOT)).replaceAll("");
++        text = WHITESPACE.matcher(text).replaceAll(" ");
 +        if (text.trim().isEmpty()) {
 +            return new Result(Level.INVALID, signals);
 +        }

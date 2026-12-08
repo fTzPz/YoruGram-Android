@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Verify a full AriGram APK and print a manifest without build secrets."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import zipfile
+
+
+def output(*command):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    if result.returncode:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise ValueError(f"{Path(command[0]).name} failed: {detail}")
+    return result.stdout
+
+
+def apk_info(aapt, apk, variant):
+    badging = output(aapt, "dump", "badging", apk)
+    package_info = re.search(
+        r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'",
+        badging, re.MULTILINE,
+    )
+    min_sdk = re.search(r"^minSdkVersion:'(\d+)'$", badging, re.MULTILINE)
+    target_sdk = re.search(r"^targetSdkVersion:'(\d+)'$", badging, re.MULTILINE)
+    if not package_info or not min_sdk or not target_sdk:
+        raise ValueError("Missing Android package, version, or SDK metadata")
+    package, version_code, version_name = package_info.groups()
+    expected_package = "app.arigram.messenger.web"
+    if variant == "pilot":
+        expected_package += ".pilot"
+    if package != expected_package:
+        raise ValueError(f"Expected package {expected_package}; got {package}")
+    debuggable = "application-debuggable" in badging.splitlines()
+    if debuggable != (variant != "standalone"):
+        raise ValueError(f"Debuggable flag does not match the {variant} variant")
+    manifest = output(aapt, "dump", "xmltree", "--file", "AndroidManifest.xml", apk)
+    test_only = re.search(r"/apk/res/android:testOnly\(0x[0-9a-f]+\)=(.*)$", manifest, re.MULTILINE)
+    if test_only and test_only.group(1).strip() != "false":
+        raise ValueError("An installable candidate cannot declare android:testOnly")
+    return {
+        "package": package,
+        "version_name": version_name,
+        "version_code": int(version_code),
+        "min_sdk": int(min_sdk.group(1)),
+        "target_sdk": int(target_sdk.group(1)),
+        "debuggable": debuggable,
+        "test_only": False,
+    }
+
+
+def verify_native_libraries(apk, variant):
+    with zipfile.ZipFile(apk) as archive:
+        entries = set(archive.namelist())
+    abis = {name.split("/")[1] for name in entries if re.fullmatch(r"lib/[^/]+/[^/]+\.so", name)}
+    required_abis = {"arm64-v8a"} if variant == "pilot" else {"arm64-v8a", "armeabi-v7a"}
+    if variant == "pilot" and abis != required_abis:
+        raise ValueError(f"The pilot APK must contain only arm64-v8a; got {sorted(abis)}")
+    for abi in sorted(required_abis | abis):
+        for library in ("libtmessages.49.so", "libtwidget.so", "libwg-go.so"):
+            if f"lib/{abi}/{library}" not in entries:
+                raise ValueError(f"Missing {library} for {abi}")
+    return sorted(abis)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("upstream", type=Path)
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("--build-tools", type=Path, required=True)
+    parser.add_argument("--variant", choices=("debug", "pilot", "standalone"), required=True)
+    parser.add_argument("--project-commit", required=True)
+    parser.add_argument("--api-parameters", choices=("workflow-configured", "upstream-sample"), required=True)
+    parser.add_argument("--fcm", choices=("true", "false"), required=True)
+    parser.add_argument("--service-origin", choices=("true", "false"), required=True)
+    parser.add_argument("--baseline-dir", type=Path)
+    args = parser.parse_args()
+    if not re.fullmatch(r"[a-f0-9]{40}", args.project_commit):
+        parser.error("--project-commit must be the full source commit SHA")
+
+    try:
+        upstream_commit = output("git", "-C", args.upstream, "rev-parse", "HEAD").strip()
+        lock = Path(__file__).resolve().parents[1] / "upstream.lock"
+        if upstream_commit != lock.read_text().splitlines()[1].strip():
+            raise ValueError("Upstream checkout does not match upstream.lock")
+        apk = args.apk
+        build_tools = args.build_tools
+        info = apk_info(build_tools / "aapt2", apk, args.variant)
+        signatures = output(build_tools / "apksigner", "verify", "--print-certs", apk)
+        certificates = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$",
+                                  signatures, re.MULTILINE)
+        if not certificates:
+            raise ValueError("No signing certificate SHA-256 reported by apksigner")
+        abis = verify_native_libraries(apk, args.variant)
+        output(build_tools / "zipalign", "-c", "-P", "16", "4", apk)
+        localization_command = [
+            sys.executable, Path(__file__).with_name("verify-apk-localizations.py"),
+            args.upstream, apk, "--aapt2", build_tools / "aapt2",
+        ]
+        if args.baseline_dir:
+            localization_command.extend(["--baseline-dir", args.baseline_dir])
+        localizations = json.loads(output(*localization_command))
+        digest = hashlib.sha256()
+        with apk.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+    except (OSError, ValueError, subprocess.TimeoutExpired, zipfile.BadZipFile) as error:
+        sys.exit(f"AriGram APK verification failed: {error}")
+
+    print(json.dumps({
+        "product": "AriGram",
+        "artifact_type": "full-telegram-client",
+        "platform": "android",
+        "variant": args.variant,
+        "file": apk.name,
+        "bytes": apk.stat().st_size,
+        "sha256": digest.hexdigest(),
+        "project_commit": args.project_commit,
+        "upstream_commit": upstream_commit,
+        **info,
+        "abis": abis,
+        "certificate_sha256": [certificate.lower() for certificate in certificates],
+        "build_parameters": {
+            "telegram_api_parameters": args.api_parameters,
+            "fcm_configured": args.fcm == "true",
+            "service_origin_configured": args.service_origin == "true",
+        },
+        "checks": {
+            "signature_verified": True,
+            "zip_alignment_16k": True,
+            "localizations": localizations,
+            "device_runtime_tested": False,
+        },
+    }, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

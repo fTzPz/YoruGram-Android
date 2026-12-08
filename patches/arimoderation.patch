@@ -160,7 +160,7 @@ new file mode 100644
 +    }
 +
 +    private static final Pattern INVITE = Pattern.compile(
-+            "(?:^|[\\s\\p{Z}(\\[])(?:(?:https?://)?(?:t\\.me|telegram\\.me)/(?:joinchat/|\\+)|tg://join\\?invite=)[a-z0-9_-]+",
++            "(?:^|[\\s\\p{Z}(\\[\\{\"'«“‘<])(?:(?:https?://)?(?:t\\.me|telegram\\.me)/(?:joinchat/|\\+)|tg://join\\?invite=)[a-z0-9_-]+",
 +            Pattern.CASE_INSENSITIVE);
 +    private static final Pattern EDGE_SPACES = Pattern.compile("^[\\s\\p{Z}\\uFEFF]+|[\\s\\p{Z}\\uFEFF]+$");
 +

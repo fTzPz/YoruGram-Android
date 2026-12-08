@@ -12,6 +12,8 @@ public final class AriGuardLinkTest {
         expect("https://[2001:db8::1]:443/", "[2001:db8::1]", EnumSet.of(Warning.IP_ADDRESS));
         expect("https://xn--e1afmkfd.example", "xn--e1afmkfd.example", EnumSet.of(Warning.INTERNATIONAL_DOMAIN));
         expect("https://router/", "router", EnumSet.of(Warning.SINGLE_LABEL));
+        expect("https://router./", "router.", EnumSet.of(Warning.SINGLE_LABEL));
+        expect("https://ROUTER./", "router.", EnumSet.of(Warning.SINGLE_LABEL));
         expect("https://a.example\\@b.example", "", EnumSet.of(Warning.INVALID));
         expect("ftp://example.org", "", EnumSet.of(Warning.INVALID));
         expect("https://example.org:90000", "", EnumSet.of(Warning.INVALID));
@@ -26,7 +28,7 @@ public final class AriGuardLinkTest {
         expect("https://0x7f000001/", "0x7f000001", EnumSet.of(Warning.IP_ADDRESS));
         expect("https://t.co:8443/", "t.co", EnumSet.of(Warning.SHORTENED_URL, Warning.NONSTANDARD_PORT));
         expect(null, "", EnumSet.of(Warning.INVALID));
-        System.out.println("20 offline link inspections passed");
+        System.out.println("22 offline link inspections passed");
     }
 
     private static void expect(String address, String host, EnumSet<Warning> warnings) {
