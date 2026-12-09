@@ -237,7 +237,7 @@ final class VpnPairingClient {
             connection.setConnectTimeout(6000);
             connection.setReadTimeout(6000);
             connection.setRequestMethod(method);
-            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Accept", SUBSCRIPTION.equals(path) ? OrbitChecks.ACCEPT : "application/json");
             connection.setRequestProperty("Accept-Encoding", "identity");
             if (access != null) connection.setRequestProperty("Authorization", "Bearer " + access.token);
             if (body != null) {

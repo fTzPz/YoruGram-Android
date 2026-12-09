@@ -56,7 +56,7 @@ public final class VpnSubscriptionSource {
             connection.setConnectTimeout(10_000);
             connection.setReadTimeout(10_000);
             connection.setUseCaches(false);
-            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Accept", OrbitChecks.ACCEPT);
             connection.setRequestProperty("Accept-Encoding", "identity");
             int status = connection.getResponseCode();
             if (status == 401 || status == 403 || status == 404 || status == 410) {

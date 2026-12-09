@@ -32,6 +32,17 @@ public final class VpnCoreTest {
         VpnSubscription subscription = VpnSubscription.parse(JSON);
         check(subscription.nodes.size() == 1 && subscription.expiresAt == 4000000000L, "backend manifest");
         check(subscription.find("test-node").name.equals("Test node"), "name metadata");
+        check(subscription.nodes.get(0).matchesChecks("", "", 100), "v1 remains visible in unfiltered list");
+        check(!subscription.nodes.get(0).matchesChecks("wifi", "", 100), "v1 has no tested networks");
+        String orbit = JSON.replace("\"version\":1", "\"version\":2").replace("\"country\":\"DE\"",
+                "\"country\":\"DE\",\"checks\":{\"wifi\":[\"youtube\"],\"t2_mobile\":[\"access\"]},\"checks_until\":200");
+        VpnSubscription.Node tested = VpnSubscription.parse(orbit).find("test-node");
+        check(tested.matchesChecks("wifi", "youtube", 100), "fresh wifi streaming result");
+        check(tested.matchesChecks("t2_mobile", "", 100), "t2 has independent connectivity result");
+        check(!tested.matchesChecks("t2_mobile", "youtube", 100), "no cross-network streaming label");
+        check(!tested.matchesChecks("wifi", "youtube", 200), "hide stale labels");
+        invalid("unknown network", orbit.replace("\"wifi\"", "\"fabricated\""));
+        invalid("duplicate qualification", orbit.replace("\"youtube\"", "\"youtube\",\"youtube\""));
         check(!subscription.toString().contains(USER) && !subscription.nodes.get(0).toString().contains(KEY), "safe metadata strings");
         VpnSubscription raw = VpnSubscription.parse(LINK);
         check(raw.expiresAt == 0 && !raw.isExpired(Long.MAX_VALUE), "raw expiry is unknown");
