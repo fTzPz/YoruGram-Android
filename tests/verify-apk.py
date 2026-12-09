@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import zipfile
@@ -54,21 +55,38 @@ def apk_info(aapt, apk, variant):
 
 
 def verify_native_libraries(apk, variant):
+    native_abis = {
+        "arm64-v8a": (2, 183),
+        "armeabi-v7a": (1, 40),
+        "x86": (1, 3),
+        "x86_64": (2, 62),
+    }
+    required_abis = {"arm64-v8a"} if variant == "pilot" else set(native_abis)
+    required_libraries = {"libtmessages.49.so", "libtwidget.so", "libwg-go.so"}
+    libraries = {}
     with zipfile.ZipFile(apk) as archive:
-        entries = set(archive.namelist())
-    abis = {name.split("/")[1] for name in entries if re.fullmatch(r"lib/[^/]+/[^/]+\.so", name)}
-    required_abis = {"arm64-v8a"} if variant == "pilot" else {"arm64-v8a", "armeabi-v7a"}
-    if variant == "standalone":
-        required_abis |= {"x86", "x86_64"}
-        if abis != required_abis:
-            raise ValueError(f"Universal release requires exactly {sorted(required_abis)}; got {sorted(abis)}")
-    if variant == "pilot" and abis != required_abis:
-        raise ValueError(f"The pilot APK must contain only arm64-v8a; got {sorted(abis)}")
-    for abi in sorted(required_abis | abis):
-        for library in ("libtmessages.49.so", "libtwidget.so", "libwg-go.so"):
-            if f"lib/{abi}/{library}" not in entries:
-                raise ValueError(f"Missing {library} for {abi}")
-    return sorted(abis)
+        for entry in archive.infolist():
+            match = re.fullmatch(r"lib/([^/]+)/([^/]+\.so)", entry.filename)
+            if match:
+                abi, library = match.groups()
+                if library in libraries.setdefault(abi, {}):
+                    raise ValueError(f"Duplicate native library: {entry.filename}")
+                libraries[abi][library] = entry
+        if libraries.keys() != required_abis:
+            raise ValueError(f"{variant} requires exactly {sorted(required_abis)}; got {sorted(libraries)}")
+        for abi, entries in sorted(libraries.items()):
+            missing = required_libraries - entries.keys()
+            if missing:
+                raise ValueError(f"Missing native libraries for {abi}: {', '.join(sorted(missing))}")
+            expected_class, expected_machine = native_abis[abi]
+            for entry in entries.values():
+                with archive.open(entry) as library:
+                    header = library.read(20)
+                if (len(header) < 20 or header[:4] != b"\x7fELF"
+                        or header[4] != expected_class or header[5] != 1
+                        or struct.unpack_from("<HH", header, 16) != (3, expected_machine)):
+                    raise ValueError(f"Invalid ELF architecture or type for {entry.filename}")
+    return sorted(libraries)
 
 
 def main():

@@ -28,6 +28,8 @@ jobs:
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: 'platform-tools'
+      - name: Test APK native-library verification
+        run: python3 -m unittest discover -s tests -p 'test_verify_apk.py'
       - name: Test WireGuard profile handling and offline link checks
         shell: bash
         run: |
@@ -43,9 +45,9 @@ jobs:
     if: >-
       (github.ref == 'refs/heads/feature/android' && (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && (contains(github.event.head_commit.message, '[native-build]') || contains(github.event.head_commit.message, '[pilot-build]'))))) ||
-      (github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/work/arigram-otp-acceptance-20261209' &&
-      github.event.repository.private == true && inputs.package == 'debug')
+      (github.event_name == 'workflow_dispatch' && github.event.repository.private == true &&
+      (github.ref == 'refs/heads/work/arigram-android-release-readiness-20261209' ||
+      (github.ref == 'refs/heads/work/arigram-otp-acceptance-20261209' && inputs.package == 'debug')))
     runs-on: ubuntu-latest
     environment: native-build
     timeout-minutes: 5
