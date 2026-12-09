@@ -48,8 +48,9 @@ public final class MainActivity extends Activity {
     private final Runnable cloudListener = () -> { if (runtime != null) runtime.ui.post(this::render); };
     private ScrollView scroll;
     private LinearLayout content;
+    private LinearLayout navigation;
     private boolean useReality = true, useAccount, awaitingPermission, permissionForReality, permissionForAccount;
-    private static final int PAGE_VPN = 0, PAGE_SUBSCRIPTIONS = 1, PAGE_PROFILE = 2;
+    private static final int PAGE_VPN = 0, PAGE_SUBSCRIPTIONS = 1, PAGE_PROFILE = 2, PAGE_SERVERS = 3;
     private int page = PAGE_VPN;
     private boolean renderedExpired;
     private final Runnable renderListener = this::render;
@@ -69,7 +70,7 @@ public final class MainActivity extends Activity {
         cloud = NativeCloudDialog.state(this);
         if (saved != null) {
             int restoredPage = saved.getInt("orbit_page", PAGE_VPN);
-            page = restoredPage >= PAGE_VPN && restoredPage <= PAGE_PROFILE ? restoredPage : PAGE_VPN;
+            page = restoredPage >= PAGE_VPN && restoredPage <= PAGE_SERVERS ? restoredPage : PAGE_VPN;
             useReality = saved.getBoolean("reality", true);
             useAccount = saved.getBoolean("vpn_account", false);
             awaitingPermission = saved.getBoolean("permission", false);
@@ -77,17 +78,23 @@ public final class MainActivity extends Activity {
             permissionForAccount = saved.getBoolean("permission_account", false);
         } else if (runtime.up) useReality = false;
         else useAccount = runtime.reality.accountTunnel;
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
         scroll = new ScrollView(this);
         scroll.setFillViewport(true); scroll.setBackgroundColor(PALE);
         content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(16), dp(20), dp(28));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        navigation = new LinearLayout(this);
+        navigation.setPadding(dp(16), dp(8), dp(16), dp(8));
+        shell.addView(navigation, new LinearLayout.LayoutParams(-1, -2));
+        shell.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        setContentView(scroll);
+        setContentView(shell);
         render();
     }
 
@@ -142,12 +149,16 @@ public final class MainActivity extends Activity {
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES);
         INK = dark ? 0xffeee8fa : 0xff251d38;
         MUTED = dark ? 0xffb7aecb : 0xff716a80;
-        PALE = theme.equals("amoled") ? Color.BLACK : dark ? 0xff0e0c1a : 0xfff4f2fa;
-        SURFACE = theme.equals("amoled") ? 0xff101014 : dark ? 0xff1a1729 : Color.WHITE;
-        ROW = dark ? 0xff231e36 : 0xfffaf9fc;
+        PALE = theme.equals("amoled") ? Color.BLACK : dark ? 0xff100d17 : 0xfff4f2fa;
+        SURFACE = theme.equals("amoled") ? 0xff101014 : dark ? 0xff1b1428 : Color.WHITE;
+        ROW = dark ? 0xff21182e : 0xfffaf9fc;
         SELECTED = dark ? 0xff352552 : 0xfff1eaff;
         BUTTON = dark ? 0xff2b2243 : 0xfff2edf9;
         scroll.setBackgroundColor(PALE);
+        ((View) scroll.getParent()).setBackgroundColor(PALE);
+        navigation.setBackgroundColor(SURFACE);
+        getWindow().setStatusBarColor(PALE);
+        getWindow().setNavigationBarColor(SURFACE);
         getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     }
 
@@ -162,13 +173,16 @@ public final class MainActivity extends Activity {
         VpnSubscription current = useAccount ? runtime.account.catalog : runtime.subscriptions.subscription();
         renderedExpired = current != null && current.isExpired(System.currentTimeMillis() / 1000);
         content.removeAllViews();
-        text(content, "A R I G R A M", 12, VIOLET, true);
         TextView heading = text(content, "AriVPN", 30, INK, true);
         heading.setPadding(0, dp(4), 0, 0);
-        text(content, "Своя сеть. Под твоим контролем.", 14, MUTED, false);
-        space(content, 14);
         renderNavigation();
-        space(content, 14);
+        space(content, 16);
+        if (page == PAGE_SERVERS) {
+            renderCompactDisconnect();
+            renderServers();
+            restoreScroll(renderedPage, scrollY);
+            return;
+        }
         if (page == PAGE_SUBSCRIPTIONS) {
             renderCompactDisconnect();
             renderSubscriptions();
@@ -182,7 +196,10 @@ public final class MainActivity extends Activity {
             return;
         }
         LinearLayout hero = panel(content, true);
-        text(hero, "ТВОЁ ПОДКЛЮЧЕНИЕ", 11, 0xffeee5ff, true);
+        boolean verified = runtime.up
+                ? runtime.wireGuardHealth != null && runtime.wireGuardHealth.state == VpnPathHealth.State.VERIFIED
+                : runtime.reality.state.equals("HTTPS_VERIFIED");
+        hero.addView(new OrbitArt(this, verified), new LinearLayout.LayoutParams(-1, dp(158)));
         String state;
         if (runtime.up) state = runtime.wireGuardHealth != null && runtime.wireGuardHealth.state == VpnPathHealth.State.VERIFIED
                 ? "HTTPS через WireGuard проверен" : runtime.wireGuardHealth != null && runtime.wireGuardHealth.state == VpnPathHealth.State.DEGRADED
@@ -192,8 +209,9 @@ public final class MainActivity extends Activity {
         else if (runtime.reality.active()) state = "VPN-интерфейс · проверяем связь";
         else if (locked()) state = "Выполняется…";
         else state = "Не подключено";
-        TextView stateText = text(hero, state, 24, Color.WHITE, true);
-        stateText.setPadding(0, dp(12), 0, dp(8));
+        TextView stateText = text(hero, state, 24, verified ? 0xff60f4d2 : Color.WHITE, true);
+        stateText.setGravity(Gravity.CENTER_HORIZONTAL);
+        stateText.setPadding(0, dp(6), 0, dp(8));
         String detail;
         if (runtime.up) {
             detail = runtime.freshPeers >= 0 ? "Свежие рукопожатия: " + runtime.freshPeers + " из " + runtime.profile.getPeers().size()
@@ -225,7 +243,7 @@ public final class MainActivity extends Activity {
         if (runtime.subscriptionStorageError != null) warning(content, runtime.subscriptionStorageError);
         space(content, 16);
         LinearLayout quick = panel(content, false);
-        text(quick, "Текущий профиль", 17, INK, true);
+        text(quick, "Текущий профиль", 13, MUTED, false);
         VpnSubscription.Node selected = useAccount ? runtime.account.selected() : runtime.subscriptions.selected();
         if (!useReality) {
             text(quick, runtime.profile == null ? "WireGuard не настроен" : "WireGuard · профиль загружен", 14, MUTED, false);
@@ -240,7 +258,7 @@ public final class MainActivity extends Activity {
         boolean canManage = !locked() && !runtime.subscriptionBusy();
         button(quick, runtime.subscriptions.subscription() == null && runtime.subscriptions.source() == null
                 ? "＋ Добавить подписку" : "＋ Заменить подписку", this::chooseImport, canManage, false);
-        button(quick, "Подписки и серверы", () -> switchPage(PAGE_SUBSCRIPTIONS), true, false);
+        button(quick, "Список серверов", () -> switchPage(PAGE_SERVERS), true, false);
         if (runtime.routing == null && !runtime.routingBusy) {
             text(quick, "Сначала настрой область VPN в профиле.", 13, MUTED, false);
             button(quick, "Настройки подключения", () -> switchPage(PAGE_PROFILE), true, false);
@@ -260,17 +278,20 @@ public final class MainActivity extends Activity {
     }
 
     private void renderNavigation() {
-        LinearLayout nav = new LinearLayout(this);
-        content.addView(nav, new LinearLayout.LayoutParams(-1, -2));
-        navigationItem(nav, "VPN", PAGE_VPN);
-        navigationItem(nav, "Подписки", PAGE_SUBSCRIPTIONS);
-        navigationItem(nav, "Профиль", PAGE_PROFILE);
+        navigation.removeAllViews();
+        navigationItem(navigation, "VPN", PAGE_VPN);
+        navigationItem(navigation, "Серверы", PAGE_SERVERS);
+        navigationItem(navigation, "Подписка", PAGE_SUBSCRIPTIONS);
+        navigationItem(navigation, "Профиль", PAGE_PROFILE);
     }
 
     private void navigationItem(LinearLayout nav, String label, int target) {
         Button view = new Button(this);
         boolean selected = page == target;
         view.setText(label); view.setAllCaps(false); view.setTextSize(13);
+        view.setMinWidth(0);
+        view.setMinimumWidth(0);
+        view.setPadding(dp(2), 0, dp(2), 0);
         view.setTextColor(selected ? Color.WHITE : INK);
         view.setSelected(selected);
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x338758f4),
@@ -290,7 +311,7 @@ public final class MainActivity extends Activity {
     private void renderSubscriptions() {
         space(content, 18);
         LinearLayout managed = panel(content, false);
-        text(managed, "Подписки и серверы", 19, INK, true);
+        text(managed, "Подписка", 19, INK, true);
         text(managed, "Импортируй ссылку AriGram, JSON или совместимый VLESS-профиль. Пока хранится одна импортированная подписка.", 13, MUTED, false);
         space(managed, 12);
         boolean canManage = !locked() && !runtime.subscriptionBusy();
@@ -318,23 +339,7 @@ public final class MainActivity extends Activity {
                     : (subscription.isExpired(System.currentTimeMillis() / 1000) ? "Срок VPN-ссылки истёк: " : "VPN-ссылка действует до ") + date(subscription.expiresAt);
             text(managed, expiry + "\nСрок VPN-ссылки считается отдельно от Premium.", 12, MUTED, false);
             text(managed, "Обновлено: " + date(runtime.subscriptions.updatedAt()), 12, MUTED, false);
-            space(managed, 8);
-            text(managed, "Серверы · " + subscription.nodes.size(), 16, INK, true);
-            for (VpnSubscription.Node node : subscription.nodes) {
-                boolean selected = runtime.subscriptions.selected() != null && node.id.equals(runtime.subscriptions.selected().id);
-                LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.VERTICAL);
-                row.setPadding(dp(14), dp(12), dp(14), dp(12));
-                GradientDrawable background = rounded(selected ? SELECTED : ROW, 14);
-                if (selected) background.setStroke(dp(1), VIOLET);
-                row.setBackground(background);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(8);
-                managed.addView(row, params);
-                text(row, (selected ? "●  " : "○  ") + node.name, 15, selected ? VIOLET : INK, true);
-                text(row, (node.country.equals("--") ? "" : node.country + " · ") + "VLESS / REALITY"
-                        + (node.tier.equals("UNKNOWN") ? "" : " · " + node.tier), 12, MUTED, false);
-                row.setEnabled(canManage);
-                row.setOnClickListener(view -> { useReality = true; useAccount = false; runtime.selectSubscription(node.id); render(); });
-            }
+            button(managed, "Открыть список серверов", () -> switchPage(PAGE_SERVERS), true, false);
         }
         if (subscription != null || source != null || runtime.savedSubscriptionUnreadable) {
             button(managed, "Удалить подписку", () -> new AlertDialog.Builder(this)
@@ -346,7 +351,69 @@ public final class MainActivity extends Activity {
 
 
         if (runtime.account.catalog != null) {
-            button(content, "Серверы аккаунта AriGram", () -> switchPage(PAGE_PROFILE), true, false);
+            button(content, "Серверы аккаунта AriGram", () -> switchPage(PAGE_SERVERS), true, false);
+        }
+    }
+
+    private void renderServers() {
+        VpnSubscription imported = runtime.subscriptions.subscription();
+        VpnSubscription account = runtime.account.catalog;
+        if (account == null && imported == null && runtime.profile == null) {
+            LinearLayout empty = panel(content, false);
+            text(empty, "Серверы пока не добавлены", 17, INK, true);
+            button(empty, "Добавить подписку", () -> switchPage(PAGE_SUBSCRIPTIONS), true, false);
+            button(empty, "Войти или добавить WireGuard", () -> switchPage(PAGE_PROFILE), true, false);
+            return;
+        }
+        if (account != null) {
+            renderServerList("Аккаунт AriGram", account, runtime.account.selected(), true);
+            space(content, 14);
+        }
+        if (imported != null) {
+            renderServerList("Импортированная подписка", imported, runtime.subscriptions.selected(), false);
+            space(content, 14);
+        }
+        if (runtime.profile != null) {
+            LinearLayout wireGuard = panel(content, false);
+            text(wireGuard, "Свой профиль WireGuard", 16, INK, true);
+            button(wireGuard, "Использовать WireGuard", () -> {
+                useReality = false;
+                useAccount = false;
+                switchPage(PAGE_VPN);
+            }, !locked(), false);
+        }
+    }
+
+    private void renderServerList(String title, VpnSubscription subscription, VpnSubscription.Node chosen, boolean account) {
+        LinearLayout list = panel(content, false);
+        text(list, title + " · " + subscription.nodes.size(), 17, INK, true);
+        boolean enabled = !locked() && (account ? !runtime.account.busy : !runtime.subscriptionBusy());
+        for (VpnSubscription.Node node : subscription.nodes) {
+            boolean selected = useReality && useAccount == account && chosen != null && node.id.equals(chosen.id);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(14), dp(12), dp(14), dp(12));
+            GradientDrawable background = rounded(selected ? SELECTED : ROW, 14);
+            if (selected) background.setStroke(dp(1), VIOLET);
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x338758f4), background, null));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = dp(8);
+            list.addView(row, params);
+            String mark = selected ? "●  " : "";
+            if (account && cloud.favorite(node.id)) mark += "★  ";
+            text(row, mark + node.name, 15, INK, true);
+            text(row, (node.country.equals("--") ? "" : node.country + " · ") + "VLESS / REALITY"
+                    + (node.tier.equals("UNKNOWN") ? "" : " · " + node.tier), 12, MUTED, false);
+            row.setSelected(selected);
+            row.setOnClickListener(view -> {
+                useReality = true;
+                useAccount = account;
+                if (account) runtime.account.select(node.id);
+                else runtime.selectSubscription(node.id);
+                render();
+            });
+            row.setEnabled(enabled);
+            row.setFocusable(enabled);
         }
     }
 
@@ -751,9 +818,11 @@ public final class MainActivity extends Activity {
     private LinearLayout panel(LinearLayout parent, boolean hero) {
         LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(20), dp(20), dp(20), dp(20));
-        GradientDrawable background = hero ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff28194d, 0xff5333a1}) : rounded(SURFACE, 24);
+        GradientDrawable background = hero
+                ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff28204d, 0xff15122c, 0xff182940})
+                : rounded(SURFACE, 24);
         background.setCornerRadius(dp(24));
-        if (hero) background.setStroke(dp(1), 0xff8969da);
+        background.setStroke(dp(1), hero ? 0xff8e71ce : 0x607a62a4);
         view.setBackground(background);
         parent.addView(view, new LinearLayout.LayoutParams(-1, -2)); return view;
     }
@@ -769,8 +838,15 @@ public final class MainActivity extends Activity {
     private void space(LinearLayout parent, int height) { parent.addView(new View(this), new LinearLayout.LayoutParams(1, dp(height))); }
     private void button(LinearLayout parent, String label, Runnable action, boolean enabled, boolean primary) {
         Button view = new Button(this); view.setText(label); view.setAllCaps(false); view.setTextSize(14);
-        view.setTextColor(primary ? VIOLET : INK); view.setGravity(Gravity.CENTER);
-        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x228758f4), rounded(primary ? Color.WHITE : BUTTON, 14), null));
+        view.setTextColor(primary ? Color.WHITE : INK); view.setGravity(Gravity.CENTER);
+        GradientDrawable background = primary
+                ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xff4b43c4, 0xff7431ce})
+                : rounded(BUTTON, 14);
+        if (primary) {
+            background.setCornerRadius(dp(26));
+            background.setStroke(dp(1), 0xffbd9aff);
+        }
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x38ffffff), background, null));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(50)); params.topMargin = dp(8);
         parent.addView(view, params); view.setEnabled(enabled); view.setAlpha(enabled ? 1f : .45f);
         view.setOnClickListener(clicked -> action.run());
