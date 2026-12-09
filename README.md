@@ -50,3 +50,8 @@ GitHub Actions проверяет патч на pull request. Для ручно�
 Ручной запуск workflow из ветки `feature/android` принимает варианты `debug`, `pilot` и `standalone`. Для `standalone` задайте HTTPS-адрес кабинета и секреты `ARIGRAM_ANDROID_KEYSTORE_B64`, `ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD`, `ARIGRAM_ANDROID_RELEASE_KEY_ALIAS` и `ARIGRAM_ANDROID_RELEASE_KEY_PASSWORD`. Используйте ключ предыдущего выпуска для обновления уже установленных копий. Actions проверяет подпись, пакет и наличие нативных библиотек Telegram и WireGuard для ARM64 и ARM32, затем формирует SHA-256.
 
 Режим `pilot` собирает отдельный ARM64 APK с пакетом `app.arigram.messenger.web.pilot`. Он устанавливается рядом с обычным AriGram. В пилоте адрес HTTPS можно выбрать из пункта «Аккаунт и инструменты AriGram». CI помещает проверенный промежуточный APK в приватные артефакты. Подпись пилотным ключом выполняется после скачивания.
+
+
+## AriShield dashboard
+
+The Settings > AriShield dashboard lists implemented, partial, and planned controls. It intentionally does not present OCR, QR-image decoding, or APK/EXE scanning as active until those features have passed their own tests.
