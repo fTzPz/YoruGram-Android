@@ -1,11 +1,11 @@
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-@@ -817,6 +817,7 @@
+@@ -817,2 +817,3 @@
          items.add(SettingCell.Factory.of(32, 0xFF8955E8, 0xFF6238B5, R.drawable.msg_report, getString(R.string.arigram_moderation)));
 +        items.add(SettingCell.Factory.of(33, 0xFF8955E8, 0xFF6238B5, R.drawable.settings_privacy, getString(R.string.arigram_shield)));
          items.add(UItem.asShadow(null));
-@@ -967,6 +968,9 @@
+@@ -967,5 +967,8 @@
              case 32:
                  presentSettingFragment(new AriModerationActivity(null));
                  break;
