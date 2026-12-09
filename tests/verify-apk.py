@@ -58,6 +58,10 @@ def verify_native_libraries(apk, variant):
         entries = set(archive.namelist())
     abis = {name.split("/")[1] for name in entries if re.fullmatch(r"lib/[^/]+/[^/]+\.so", name)}
     required_abis = {"arm64-v8a"} if variant == "pilot" else {"arm64-v8a", "armeabi-v7a"}
+    if variant == "standalone":
+        required_abis |= {"x86", "x86_64"}
+        if abis != required_abis:
+            raise ValueError(f"Universal release requires exactly {sorted(required_abis)}; got {sorted(abis)}")
     if variant == "pilot" and abis != required_abis:
         raise ValueError(f"The pilot APK must contain only arm64-v8a; got {sorted(abis)}")
     for abi in sorted(required_abis | abis):
@@ -96,6 +100,8 @@ def main():
         if not certificates:
             raise ValueError("No signing certificate SHA-256 reported by apksigner")
         abis = verify_native_libraries(apk, args.variant)
+        if args.variant == "standalone" and not 250_000_000 <= apk.stat().st_size <= 370_000_000:
+            raise ValueError(f"Universal release size {apk.stat().st_size} bytes is outside 250–370 MB; review real contents, never pad the file")
         output(build_tools / "zipalign", "-c", "-P", "16", "4", apk)
         localization_command = [
             sys.executable, Path(__file__).with_name("verify-apk-localizations.py"),
