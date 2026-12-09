@@ -29,7 +29,7 @@ bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug
 
 - **AriModeration** доступна в разделе AriGram и через пункт «Проверить по правилам» в меню обычного текстового сообщения. Введите по одной фразе из правил на строку и при необходимости включите проверку приглашений Telegram. Текст и правила проверяются на устройстве.
 
-Для проверки кода с JDK 17 используйте `bash tests/run.sh upstream <путь_к_tunnel.aar>`. Понадобятся Python 3 и Android SDK 36. Используйте `tunnel.aar` версии из `TMessagesProj/build.gradle`. Тесты проверяют профили и маршруты WireGuard, анализ ссылок и сообщений AriGuard, а также правила и приглашения AriModeration.
+Для проверки кода с JDK 17 используйте `bash tests/run.sh upstream <путь_к_tunnel.aar>`. Понадобятся Python 3 и Android SDK 36. Используйте `tunnel.aar` версии из `TMessagesProj/build.gradle`. Тесты проверяют профили и маршруты WireGuard, анализ ссылок и сообщений AriGuard, а также правила и приглашения AriModeration. Общий набор `docs/ARISHIELD_TEST_VECTORS.tsv` проверяет совпадение классификаций Android, Windows и Backend.
 
 `ARIGRAM_ANDROID_SHRINK=0` позволяет собрать подписанный Standalone APK с ограниченной памятью, отключив минификацию и сокращение ресурсов. Параметр увеличивает размер APK.
 

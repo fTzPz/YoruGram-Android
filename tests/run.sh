@@ -27,8 +27,9 @@ javac -cp "$classpath" -d "$output" \
     "$client_sources/AriVpnProfile.java" "$client_sources/AriGuardLink.java" \
     "$client_sources/AriGuardMessage.java" "$client_sources/AriModeration.java" \
     "$test_dir/AriVpnProfileTest.java" "$test_dir/AriGuardLinkTest.java" \
-    "$test_dir/AriGuardMessageTest.java" "$test_dir/AriModerationTest.java"
+    "$test_dir/AriGuardMessageTest.java" "$test_dir/AriShieldVectorTest.java" "$test_dir/AriModerationTest.java"
 java -cp "$output:$classpath" org.telegram.ui.AriVpnProfileTest
 java -cp "$output:$classpath" org.telegram.ui.AriGuardLinkTest
 java -cp "$output:$classpath" org.telegram.ui.AriGuardMessageTest
+java -cp "$output:$classpath" org.telegram.ui.AriShieldVectorTest "$test_dir/../docs/ARISHIELD_TEST_VECTORS.tsv"
 java -cp "$output:$classpath" org.telegram.ui.AriModerationTest
