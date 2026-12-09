@@ -50,9 +50,9 @@ index 3689a41..cc2fecd 100644
 +    private static final Pattern CREDENTIAL = request(
          "(?:send|share|enter|provide|tell me|paste|forward|read out|пришли\\p{L}*|пришлите|отправ\\p{L}*|введ\\p{L}*|сообщ\\p{L}*|назови\\p{L}*|перешли\\p{L}*|продикту\\p{L}*|встав\\p{L}*)\\s+"
 -        + "(?:(?:me|us|your|the|нам|мне|свой|ваш)\\s+){0,3}"
--        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|discord\\s+token|токен\\s+(?:сессии|discord))");
+-        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|токен\\s+сессии)");
 +        + REQUEST_FILLERS
-+        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|токен\\s+сессии"
++        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|discord\\s+token|токен\\s+(?:сессии|discord)"
 +        + "|cvv2?|cvc2?|card(?:['’]s)?\\s+security\\s+code|код\\s+безопасности\\s+карты)");
 +    private static final Pattern REMOTE_ACCESS = request(
 +        "(?:download|install|open|start|run|launch|скача\\p{L}*|установ\\p{L}*|открой\\p{L}*|запусти\\p{L}*)\\s+"
