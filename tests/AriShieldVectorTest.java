@@ -17,7 +17,7 @@ public final class AriShieldVectorTest {
             throw new IllegalArgumentException("Expected path to ARISHIELD_TEST_VECTORS.tsv");
         }
         List<String> lines = Files.readAllLines(Path.of(args[0]), StandardCharsets.UTF_8);
-        if (lines.isEmpty() || !lines.get(0).equals("id\\texpected_level\\texpected_signals\\ttext")) {
+        if (lines.isEmpty() || !lines.get(0).equals("id\texpected_level\texpected_signals\ttext")) {
             throw new AssertionError("Invalid AriShield vector header");
         }
         Set<String> seen = new HashSet<>();
@@ -25,7 +25,7 @@ public final class AriShieldVectorTest {
         for (int i = 1; i < lines.size(); i++) {
             String line = lines.get(i);
             if (line.isEmpty() || line.startsWith("#")) continue;
-            String[] fields = line.split("\\t", 4);
+            String[] fields = line.split("\t", 4);
             if (fields.length != 4 || !seen.add(fields[0])) {
                 throw new AssertionError("Invalid or duplicate vector at line " + (i + 1));
             }
