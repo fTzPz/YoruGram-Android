@@ -44,7 +44,7 @@ jobs:
       (github.ref == 'refs/heads/feature/android' && (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && (contains(github.event.head_commit.message, '[native-build]') || contains(github.event.head_commit.message, '[pilot-build]'))))) ||
       (github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/work/arigram-apk-acceptance-20261208' &&
+      github.ref == 'refs/heads/work/arigram-otp-acceptance-20261209' &&
       github.event.repository.private == true && inputs.package == 'debug')
     runs-on: ubuntu-latest
     environment: native-build
