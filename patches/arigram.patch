@@ -1303,7 +1303,7 @@ new file mode 100644
 +            if (host.startsWith("[") || IPV4.matcher(comparisonHost).matches()
 +                    || NUMERIC_HOST.matcher(comparisonHost).matches()) {
 +                warnings.add(Warning.IP_ADDRESS);
-+            } else if (host.indexOf('.') < 0) {
++            } else if (comparisonHost.indexOf('.') < 0) {
 +                warnings.add(Warning.SINGLE_LABEL);
 +            }
 +            if (host.startsWith("xn--") || host.contains(".xn--")) {
@@ -1330,7 +1330,7 @@ diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java b/
 new file mode 100644
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,70 @@
 +package org.telegram.ui;
 +
 +import java.text.Normalizer;
@@ -1361,9 +1361,9 @@ new file mode 100644
 +    }
 +
 +    private static final Pattern CREDENTIAL = word(
-+        "(?:send|share|enter|provide|tell me|пришли\\p{L}*|отправ\\p{L}*|введ\\p{L}*|сообщ\\p{L}*|назови)\\s+"
-+        + "(?:(?:me|your|нам|мне|свой|ваш)\\s+){0,2}"
-+        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+смс|подтверждения|входа)|(?:login|verification|2fa|sms)\\s+code|session token|токен\\s+сессии)");
++        "(?:send|share|enter|provide|tell me|paste|forward|read out|пришли\\p{L}*|пришлите|отправ\\p{L}*|введ\\p{L}*|сообщ\\p{L}*|назови\\p{L}*|перешли\\p{L}*|продикту\\p{L}*|встав\\p{L}*)\\s+"
++        + "(?:(?:me|us|your|the|нам|мне|свой|ваш)\\s+){0,3}"
++        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|токен\\s+сессии)");
 +    private static final Pattern GIVEAWAY = word(
 +        "mr\\.?\\s*beast|мистер\\s*бист|nitro|telegram\\s+premium|розыгрыш\\p{L}*|giveaway|приз\\p{L}*|reward|prize|выиграл\\p{L}*|you\\s+won");
 +    private static final Pattern CLAIM = word("claim|redeem|забер\\p{L}*|получ\\p{L}*|активиру\\p{L}*|подтверд\\p{L}*");
@@ -1375,6 +1375,7 @@ new file mode 100644
 +    private static final Pattern QR = Pattern.compile(
 +        "(?<!" + WORD + ")(?:scan|сканиру\\p{L}*|отсканиру\\p{L}*).{0,35}(?<!"+WORD+")qr(?!" + WORD + ").{0,45}(?:login|sign\\s+in|вход\\p{L}*|авторизац\\p{L}*)", FLAGS);
 +    private static final Pattern FORMAT = Pattern.compile("\\p{Cf}");
++    private static final Pattern WHITESPACE = Pattern.compile("[\\s\\p{Z}\\u0085]+");
 +
 +    private AriGuardMessage() {}
 +
@@ -1385,6 +1386,7 @@ new file mode 100644
 +        }
 +        String text = FORMAT.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC)
 +            .toLowerCase(Locale.ROOT)).replaceAll("");
++        text = WHITESPACE.matcher(text).replaceAll(" ");
 +        if (text.trim().isEmpty()) {
 +            return new Result(Level.INVALID, signals);
 +        }
