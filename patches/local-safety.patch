@@ -73,21 +73,6 @@ index 3689a41..cc2fecd 100644
          if (PAYMENT.matcher(text).find()) signals.add(Signal.PAYMENT_REQUEST);
          if (URGENCY.matcher(text).find()) signals.add(Signal.URGENCY);
          if (EXECUTABLE.matcher(text).find()) signals.add(Signal.EXECUTABLE_REQUEST);
-diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java b/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java
-index a523f47..98932d0 100644
---- a/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java
-+++ b/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java
-@@ -27,8 +27,9 @@ final class AriModeration {
-         }
-     }
- 
-+    // A numeric t.me/+ token opens a phone-number profile.
-     private static final Pattern INVITE = Pattern.compile(
--            "(?:^|[\\s\\p{Z}(\\[\\{\"'«“‘<])(?:(?:https?://)?(?:t\\.me|telegram\\.me)/(?:joinchat/|\\+)|tg://join\\?invite=)[a-z0-9_-]+",
-+            "(?:^|[\\s\\p{Z}(\\[\\{\"'«“‘<])(?:(?:https?://)?(?:t\\.me|telegram\\.me)/(?:joinchat/|\\+(?![0-9]+(?![a-z0-9_-])))|tg://join\\?invite=)[a-z0-9_-]+",
-             Pattern.CASE_INSENSITIVE);
-     // Only ignore selected invisible separators; retain ZWJ/ZWNJ used in writing systems.
-     private static final Pattern INVISIBLE = Pattern.compile("[\\u00AD\\u200B\\u2060\\uFEFF]");
 diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
 index 9f435c0..4b4afdc 100644
 --- a/TMessagesProj/src/main/res/values-ru/arigram.xml
