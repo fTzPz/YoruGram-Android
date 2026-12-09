@@ -43,7 +43,7 @@ android {
         debug {
             applicationIdSuffix experimentalAlwaysOn ? '.debug.alwayson' : '.debug'
             versionNameSuffix experimentalAlwaysOn ? '-alwayson-test' : '-debug'
-            buildConfigField 'String', 'ARIVPN_EXPECTED_CERT_SHA256', '"74211521cf707cb5eee29ace5bad35f242100c681afa72d98c42b6ed09cd446f"'
+            buildConfigField 'String', 'ARIVPN_EXPECTED_CERT_SHA256', '"f6e115b488f616b5de27d0a25f9dd5a1d792c15f6f08ad9a695f42b767b10629"'
         }
         release {
             minifyEnabled false
