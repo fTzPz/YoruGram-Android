@@ -1,0 +1,118 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+index 09d9e4a..063ef34 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+@@ -129,6 +129,7 @@ final class AriGuardActivity extends BaseFragment {
+     private static int messageLabel(AriGuardMessage.Signal signal) {
+         switch (signal) {
+             case CREDENTIAL_REQUEST: return R.string.arigram_guard_message_credentials;
++            case REMOTE_ACCESS_REQUEST: return R.string.arigram_guard_message_remote;
+             case GIVEAWAY_CLAIM: return R.string.arigram_guard_message_giveaway;
+             case PAYMENT_REQUEST: return R.string.arigram_guard_message_payment;
+             case URGENCY: return R.string.arigram_guard_message_urgency;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java
+index 3689a41..cc2fecd 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java
+@@ -3,12 +3,13 @@ package org.telegram.ui;
+ import java.text.Normalizer;
+ import java.util.EnumSet;
+ import java.util.Locale;
++import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+ 
+ /** Offline, opt-in heuristics. Never reads chat history or transmits text. */
+ final class AriGuardMessage {
+     static final int MAX_LENGTH = 4000;
+-    enum Signal { CREDENTIAL_REQUEST, GIVEAWAY_CLAIM, PAYMENT_REQUEST, URGENCY, EXECUTABLE_REQUEST, QR_LOGIN }
++    enum Signal { CREDENTIAL_REQUEST, GIVEAWAY_CLAIM, PAYMENT_REQUEST, URGENCY, EXECUTABLE_REQUEST, QR_LOGIN, REMOTE_ACCESS_REQUEST }
+     enum Level { INVALID, NO_SIGNAL, CAUTION, HIGH }
+ 
+     static final class Result {
+@@ -27,10 +28,30 @@ final class AriGuardMessage {
+         return Pattern.compile("(?<!" + WORD + ")(?:" + expression + ")(?!" + WORD + ")", FLAGS);
+     }
+ 
+-    private static final Pattern CREDENTIAL = word(
++    private static Pattern request(String expression) {
++        return word("(?:(never|do\\s+not|don['’]t|никогда\\s+не|не)\\s+)?(?:" + expression + ")");
++    }
++
++    private static boolean hasRequest(Pattern pattern, String text) {
++        Matcher matcher = pattern.matcher(text);
++        while (matcher.find()) {
++            if (matcher.start(1) == -1) return true;
++        }
++        return false;
++    }
++
++    private static final String REQUEST_FILLERS = "(?:(?:me|us|your|the|нам|мне|свой|ваш)\\s+){0,3}";
++    private static final Pattern CREDENTIAL = request(
+         "(?:send|share|enter|provide|tell me|paste|forward|read out|пришли\\p{L}*|пришлите|отправ\\p{L}*|введ\\p{L}*|сообщ\\p{L}*|назови\\p{L}*|перешли\\p{L}*|продикту\\p{L}*|встав\\p{L}*)\\s+"
+-        + "(?:(?:me|us|your|the|нам|мне|свой|ваш)\\s+){0,3}"
+-        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|токен\\s+сессии)");
++        + REQUEST_FILLERS
++        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|токен\\s+сессии"
++        + "|cvv2?|cvc2?|card(?:['’]s)?\\s+security\\s+code|код\\s+безопасности\\s+карты)");
++    private static final Pattern REMOTE_ACCESS = request(
++        "(?:download|install|open|start|run|launch|скача\\p{L}*|установ\\p{L}*|открой\\p{L}*|запусти\\p{L}*)\\s+"
++        + "(?:(?:the|app|application|приложение|программу)\\s+){0,3}"
++        + "(?:anydesk|teamviewer|rustdesk|анидеск|тимвьювер|растдеск)"
++        + "|(?:grant|give|allow|provide|предостав\\p{L}*|разреш\\p{L}*|открой\\p{L}*)\\s+"
++        + REQUEST_FILLERS + "(?:remote\\s+access|удал[её]нн\\p{L}*\\s+доступ)");
+     private static final Pattern GIVEAWAY = word(
+         "mr\\.?\\s*beast|мистер\\s*бист|nitro|telegram\\s+premium|розыгрыш\\p{L}*|giveaway|приз\\p{L}*|reward|prize|выиграл\\p{L}*|you\\s+won");
+     private static final Pattern CLAIM = word("claim|redeem|забер\\p{L}*|получ\\p{L}*|активиру\\p{L}*|подтверд\\p{L}*");
+@@ -58,7 +79,8 @@ final class AriGuardMessage {
+             return new Result(Level.INVALID, signals);
+         }
+         if (GIVEAWAY.matcher(text).find() && CLAIM.matcher(text).find()) signals.add(Signal.GIVEAWAY_CLAIM);
+-        if (CREDENTIAL.matcher(text).find()) signals.add(Signal.CREDENTIAL_REQUEST);
++        if (hasRequest(CREDENTIAL, text)) signals.add(Signal.CREDENTIAL_REQUEST);
++        if (hasRequest(REMOTE_ACCESS, text)) signals.add(Signal.REMOTE_ACCESS_REQUEST);
+         if (PAYMENT.matcher(text).find()) signals.add(Signal.PAYMENT_REQUEST);
+         if (URGENCY.matcher(text).find()) signals.add(Signal.URGENCY);
+         if (EXECUTABLE.matcher(text).find()) signals.add(Signal.EXECUTABLE_REQUEST);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java b/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java
+index a523f47..98932d0 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriModeration.java
+@@ -27,8 +27,9 @@ final class AriModeration {
+         }
+     }
+ 
++    // A numeric t.me/+ token opens a phone-number profile.
+     private static final Pattern INVITE = Pattern.compile(
+-            "(?:^|[\\s\\p{Z}(\\[\\{\"'«“‘<])(?:(?:https?://)?(?:t\\.me|telegram\\.me)/(?:joinchat/|\\+)|tg://join\\?invite=)[a-z0-9_-]+",
++            "(?:^|[\\s\\p{Z}(\\[\\{\"'«“‘<])(?:(?:https?://)?(?:t\\.me|telegram\\.me)/(?:joinchat/|\\+(?![0-9]+(?![a-z0-9_-])))|tg://join\\?invite=)[a-z0-9_-]+",
+             Pattern.CASE_INSENSITIVE);
+     // Only ignore selected invisible separators; retain ZWJ/ZWNJ used in writing systems.
+     private static final Pattern INVISIBLE = Pattern.compile("[\\u00AD\\u200B\\u2060\\uFEFF]");
+diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
+index 9f435c0..4b4afdc 100644
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -74,7 +74,8 @@
+     <string name="arigram_guard_message_caution">Обнаружены признаки, требующие внимания.</string>
+     <string name="arigram_guard_message_none">Известных признаков не обнаружено.</string>
+     <string name="arigram_guard_message_disclaimer">Это локальная эвристика, а не подтверждение безопасности или личности отправителя.</string>
+-    <string name="arigram_guard_message_credentials">Запрос пароля, секретной фразы или кода входа.</string>
++    <string name="arigram_guard_message_credentials">Запрос пароля, секретной фразы, кода входа или кода безопасности карты.</string>
++    <string name="arigram_guard_message_remote">Запрос удалённого доступа или использования программы удалённого управления.</string>
+     <string name="arigram_guard_message_giveaway">Розыгрыш с предложением забрать приз.</string>
+     <string name="arigram_guard_message_payment">Предложение внести предоплату или комиссию.</string>
+     <string name="arigram_guard_message_urgency">Попытка поторопить получателя.</string>
+diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
+index 16ac110..8560b33 100644
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -74,7 +74,8 @@
+     <string name="arigram_guard_message_caution">Risk indicators require attention.</string>
+     <string name="arigram_guard_message_none">No known indicators found.</string>
+     <string name="arigram_guard_message_disclaimer">This is a local heuristic, not proof of safety or the sender identity.</string>
+-    <string name="arigram_guard_message_credentials">Request for a password, recovery phrase or login code.</string>
++    <string name="arigram_guard_message_credentials">Request for a password, recovery phrase, login code or card security code.</string>
++    <string name="arigram_guard_message_remote">Request for remote access or use of remote-control software.</string>
+     <string name="arigram_guard_message_giveaway">Giveaway with a request to claim a prize.</string>
+     <string name="arigram_guard_message_payment">Request to pay an upfront fee.</string>
+     <string name="arigram_guard_message_urgency">Pressure to act urgently.</string>

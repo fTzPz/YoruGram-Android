@@ -53,7 +53,27 @@ public final class AriGuardMessageTest {
         expect("Forward the meeting notes", Level.NO_SIGNAL);
         expect("Вставьте ссылку на документ", Level.NO_SIGNAL);
         expect("Код для входа уже отправлен", Level.NO_SIGNAL);
-        System.out.println("46 offline message inspections passed");
+        expect("Send me your card security code", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Пришлите код безопасности карты", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Share your CVC2", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Please send your CVV", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Не сообщайте CVV", Level.NO_SIGNAL);
+        expect("Never share your card security code.", Level.NO_SIGNAL);
+        expect("Never share your CVV. Tell me your CVC2.", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Download the AnyDesk app", Level.CAUTION, Signal.REMOTE_ACCESS_REQUEST);
+        expect("Установите программу TeamViewer", Level.CAUTION, Signal.REMOTE_ACCESS_REQUEST);
+        expect("Grant us remote access", Level.CAUTION, Signal.REMOTE_ACCESS_REQUEST);
+        expect("Разрешите мне удалённый доступ", Level.CAUTION, Signal.REMOTE_ACCESS_REQUEST);
+        expect("Never install AnyDesk.", Level.NO_SIGNAL);
+        expect("Don’t grant remote access.", Level.NO_SIGNAL);
+        expect("Не скачивайте RustDesk.", Level.NO_SIGNAL);
+        expect("TeamViewer published an update", Level.NO_SIGNAL);
+        expect("Never forward the login code", Level.NO_SIGNAL);
+        expect("Не продиктуйте код для входа", Level.NO_SIGNAL);
+        expect("Не отправляйте одноразовый код. Перешлите код из Telegram", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        expect("Install AnyDesk. Forward your login code", Level.HIGH, Signal.CREDENTIAL_REQUEST, Signal.REMOTE_ACCESS_REQUEST);
+        expect("Не устанавливайте AnyDesk. Назовите код авторизации", Level.HIGH, Signal.CREDENTIAL_REQUEST);
+        System.out.println("66 offline message inspections passed");
     }
 
     private static void expect(String text, Level level, Signal... flags) {
