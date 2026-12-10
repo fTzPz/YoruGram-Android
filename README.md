@@ -83,3 +83,7 @@ GitHub Actions проверяет патч на pull request. Для ручно�
 - ARM64-only pilot и Debug остаются кандидатами для тестирования и не выдаются за универсальный релиз. Дополнительные компактные APK по ABI возможны отдельно после проверки.
 - Не дополнять файл фиктивными данными и не отключать полезные оптимизации только ради размера. Если фактический размер выходит за границы, универсальный релиз блокируется до согласования состава. Подпись, проверка SDK, локализации, 16 KiB-выравнивания и испытания на устройствах обязательны.
 - Фактический результат компиляции и запуск на каждой архитектуре пока не подтверждены этим изменением.
+
+## AriShield / integrated release candidate
+
+The release-readiness branch retains the separate AriVPN client, handshake checks, numeric profile-link handling and APK/ABI verification. This integration adds the RU/EN AriShield dashboard and shared offline message regression vectors. Source verification is not a full native build. QR image decoding, OCR and device acceptance remain pending. The existing native-build environment and its branch restrictions are unchanged.
