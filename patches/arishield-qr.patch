@@ -1,0 +1,558 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+index 063ef34..0894d8e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+@@ -112,7 +112,10 @@ final class AriGuardActivity extends BaseFragment {
+     }
+ 
+     static CharSequence describeMessage(String text) {
+-        AriGuardMessage.Result checked = AriGuardMessage.inspect(text);
++        return describeMessage(AriGuardMessage.inspect(text));
++    }
++
++    static CharSequence describeMessage(AriGuardMessage.Result checked) {
+         if (checked.level == AriGuardMessage.Level.INVALID) {
+             return getString(R.string.arigram_guard_message_invalid);
+         }
+@@ -139,7 +142,7 @@ final class AriGuardActivity extends BaseFragment {
+         }
+     }
+ 
+-    private int warningLabel(AriGuardLink.Warning warning) {
++    static int warningLabel(AriGuardLink.Warning warning) {
+         switch (warning) {
+             case HTTP: return R.string.arigram_guard_http;
+             case USER_INFO: return R.string.arigram_guard_user_info;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldActivity.java
+index 54ab55b..4d42c6e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldActivity.java
+@@ -2,12 +2,22 @@ package org.telegram.ui;
+ 
+ import static org.telegram.messenger.LocaleController.getString;
+ 
++import android.Manifest;
++import android.app.Activity;
++import android.content.ActivityNotFoundException;
++import android.content.ContentResolver;
+ import android.content.Context;
++import android.content.Intent;
++import android.content.pm.PackageManager;
++import android.net.Uri;
++import android.os.Build;
+ import android.view.View;
+ import android.widget.LinearLayout;
+ import android.widget.ScrollView;
+ 
++import org.telegram.messenger.AndroidUtilities;
+ import org.telegram.messenger.R;
++import org.telegram.messenger.Utilities;
+ import org.telegram.ui.ActionBar.ActionBar;
+ import org.telegram.ui.ActionBar.BaseFragment;
+ import org.telegram.ui.ActionBar.Theme;
+@@ -15,6 +25,11 @@ import org.telegram.ui.Cells.TextInfoPrivacyCell;
+ import org.telegram.ui.Cells.TextSettingsCell;
+ 
+ final class AriShieldActivity extends BaseFragment {
++    private static final int REQUEST_QR_IMAGE = 1594;
++    private static final int REQUEST_QR_CAMERA = 1595;
++    private TextInfoPrivacyCell qrResult;
++    private boolean inspectingImage;
++
+     @Override
+     public View createView(Context context) {
+         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
+@@ -46,7 +61,12 @@ final class AriShieldActivity extends BaseFragment {
+         addStatus(rows, R.string.arigram_shield_sessions_title,
+                 R.string.arigram_shield_status_partial, R.string.arigram_shield_sessions_detail);
+         addStatus(rows, R.string.arigram_shield_qr_title,
+-                R.string.arigram_shield_status_planned, R.string.arigram_shield_qr_detail);
++                R.string.arigram_shield_status_active, R.string.arigram_shield_qr_detail);
++        addRow(rows, R.string.arigram_shield_qr_camera, this::requestQrCamera);
++        addRow(rows, R.string.arigram_shield_qr_file, this::pickQrImage);
++        qrResult = new TextInfoPrivacyCell(context, getResourceProvider());
++        qrResult.setVisibility(View.GONE);
++        rows.addView(qrResult);
+         addStatus(rows, R.string.arigram_shield_image_title,
+                 R.string.arigram_shield_status_planned, R.string.arigram_shield_image_detail);
+         addStatus(rows, R.string.arigram_shield_file_title,
+@@ -69,6 +89,119 @@ final class AriShieldActivity extends BaseFragment {
+         return fragmentView;
+     }
+ 
++    private void pickQrImage() {
++        if (getParentActivity() == null || inspectingImage) {
++            return;
++        }
++        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
++        pick.addCategory(Intent.CATEGORY_OPENABLE);
++        pick.setType("image/*");
++        try {
++            startActivityForResult(pick, REQUEST_QR_IMAGE);
++        } catch (ActivityNotFoundException | SecurityException ignored) {
++            setQrResult(getString(R.string.arigram_shield_qr_picker_unavailable));
++        }
++    }
++
++    @Override
++    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
++        if (requestCode != REQUEST_QR_IMAGE || resultCode != Activity.RESULT_OK || data == null
++                || getParentActivity() == null || inspectingImage) {
++            return;
++        }
++        ContentResolver resolver = getParentActivity().getContentResolver();
++        Uri uri = data.getData();
++        inspectingImage = true;
++        setQrResult(getString(R.string.arigram_shield_qr_reading));
++        Utilities.globalQueue.postRunnable(() -> {
++            AriShieldQr.Result checked = AriShieldQrImage.inspect(resolver, uri);
++            AndroidUtilities.runOnUIThread(() -> {
++                inspectingImage = false;
++                showQrResult(checked);
++            });
++        });
++    }
++
++    private void requestQrCamera() {
++        Activity activity = getParentActivity();
++        if (activity == null || inspectingImage) {
++            return;
++        }
++        if (!activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
++            setQrResult(getString(R.string.arigram_shield_qr_camera_unavailable));
++            return;
++        }
++        if (Build.VERSION.SDK_INT >= 23
++                && activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
++            activity.requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_QR_CAMERA);
++            return;
++        }
++        openQrCamera();
++    }
++
++    @Override
++    public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
++        if (requestCode != REQUEST_QR_CAMERA || isFinished) {
++            return;
++        }
++        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
++            openQrCamera();
++        } else {
++            setQrResult(getString(R.string.arigram_shield_qr_camera_denied));
++        }
++    }
++
++    private void openQrCamera() {
++        CameraScanActivity.showAsSheet(this, false, CameraScanActivity.TYPE_QR_ARISHIELD,
++                new CameraScanActivity.CameraScanActivityDelegate() {
++                    @Override
++                    public void didFindQr(String payload) {
++                        showQrResult(AriShieldQr.inspect(payload));
++                    }
++                });
++    }
++
++    private void setQrResult(CharSequence text) {
++        if (!isFinished && qrResult != null) {
++            qrResult.setText(text);
++            qrResult.setVisibility(View.VISIBLE);
++        }
++    }
++
++    private void showQrResult(AriShieldQr.Result result) {
++        int heading;
++        switch (result.kind) {
++            case NO_QR:
++                setQrResult(getString(R.string.arigram_shield_qr_not_found));
++                return;
++            case UNREADABLE:
++                setQrResult(getString(R.string.arigram_shield_qr_unreadable));
++                return;
++            case TOO_LARGE:
++                setQrResult(getString(R.string.arigram_shield_qr_too_large));
++                return;
++            case TEXT:
++                setQrResult(AriGuardActivity.describeMessage(result.message));
++                return;
++            case PRIVATE_DATA: heading = R.string.arigram_shield_qr_private; break;
++            case ONE_TIME_SECRET: heading = R.string.arigram_shield_qr_otp; break;
++            case AUTHENTICATION: heading = R.string.arigram_shield_qr_auth; break;
++            case UNSAFE_SCHEME: heading = R.string.arigram_shield_qr_unsafe; break;
++            case CUSTOM_SCHEME: heading = R.string.arigram_shield_qr_custom; break;
++            case LINK:
++                heading = result.linkWarnings.isEmpty() ? R.string.arigram_guard_message_none
++                        : result.linkWarnings.contains(AriGuardLink.Warning.USER_INFO)
++                                ? R.string.arigram_guard_message_high : R.string.arigram_guard_message_caution;
++                break;
++            default: heading = R.string.arigram_shield_qr_invalid; break;
++        }
++        StringBuilder text = new StringBuilder(getString(heading));
++        for (AriGuardLink.Warning warning : result.linkWarnings) {
++            text.append('\n').append(getString(AriGuardActivity.warningLabel(warning)));
++        }
++        setQrResult(text.append('\n').append(getString(R.string.arigram_shield_disclaimer)));
++    }
++
+     private void addStatus(LinearLayout rows, int title, int status, int detail) {
+         TextInfoPrivacyCell cell = new TextInfoPrivacyCell(rows.getContext(), getResourceProvider());
+         cell.setText(getString(title) + "\n" + getString(status) + "\n" + getString(detail));
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java
+new file mode 100644
+index 0000000..69d64c8
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java
+@@ -0,0 +1,147 @@
++package org.telegram.ui;
++
++import com.google.zxing.BinaryBitmap;
++import com.google.zxing.DecodeHintType;
++import com.google.zxing.LuminanceSource;
++import com.google.zxing.RGBLuminanceSource;
++import com.google.zxing.ReaderException;
++import com.google.zxing.common.HybridBinarizer;
++import com.google.zxing.qrcode.QRCodeReader;
++
++import java.net.URI;
++import java.net.URISyntaxException;
++import java.util.Collections;
++import java.util.EnumSet;
++import java.util.Locale;
++import java.util.Set;
++import java.util.regex.Pattern;
++
++/** QR triage consumes the payload locally and returns only warning categories. */
++final class AriShieldQr {
++    enum Kind { NO_QR, UNREADABLE, TOO_LARGE, INVALID, PRIVATE_DATA, ONE_TIME_SECRET,
++        AUTHENTICATION, UNSAFE_SCHEME, CUSTOM_SCHEME, LINK, TEXT }
++
++    static final class Result {
++        final Kind kind;
++        final Set<AriGuardLink.Warning> linkWarnings;
++        final AriGuardMessage.Result message;
++
++        Result(Kind kind) {
++            this(kind, Collections.emptySet(), null);
++        }
++
++        private Result(Kind kind, Set<AriGuardLink.Warning> linkWarnings, AriGuardMessage.Result message) {
++            this.kind = kind;
++            this.linkWarnings = linkWarnings;
++            this.message = message;
++        }
++    }
++
++    static final int MAX_IMAGE_EDGE = 1600;
++    private static final Pattern SCHEME = Pattern.compile("^[a-z][a-z0-9+.-]*:", Pattern.CASE_INSENSITIVE);
++    private static final Pattern AUTH_DESTINATION = Pattern.compile(
++            "(?:^|/)(?:login|log-in|signin|sign-in|oauth2?|auth|authorize|authenticate|remote-auth)(?:/|$)",
++            Pattern.CASE_INSENSITIVE);
++
++    private AriShieldQr() {}
++
++    static Result inspect(String value) {
++        if (value == null || value.length() > AriGuardMessage.MAX_LENGTH || value.trim().isEmpty()) {
++            return new Result(Kind.INVALID);
++        }
++        String text = value.trim();
++        String lower = text.toLowerCase(Locale.ROOT);
++        boolean privateData = lower.startsWith("wifi:") || lower.startsWith("mecard:")
++                || lower.startsWith("begin:vcard") || lower.startsWith("begin:vevent");
++        boolean uri = SCHEME.matcher(text).find() || text.startsWith("//");
++        if (value.codePoints().anyMatch(code -> isUnexpectedControl(code, uri && !privateData))) {
++            return new Result(Kind.INVALID);
++        }
++        if (privateData) {
++            return new Result(Kind.PRIVATE_DATA);
++        }
++        if (lower.startsWith("otpauth:") || lower.startsWith("otpauth-migration:")) {
++            return new Result(Kind.ONE_TIME_SECRET);
++        }
++        if (!uri) {
++            return new Result(Kind.TEXT, Collections.emptySet(), AriGuardMessage.inspect(text));
++        }
++
++        URI parsed;
++        String address = text.startsWith("//") ? "http:" + text : text;
++        try {
++            parsed = new URI(address);
++        } catch (URISyntaxException ignored) {
++            return new Result(Kind.INVALID);
++        }
++        String scheme = parsed.getScheme().toLowerCase(Locale.ROOT);
++        switch (scheme) {
++            case "javascript":
++            case "data":
++            case "file":
++            case "content":
++            case "intent":
++            case "vbscript":
++                return new Result(Kind.UNSAFE_SCHEME);
++            case "http":
++            case "https":
++                EnumSet<AriGuardLink.Warning> warnings = AriGuardLink.inspect(address).warnings;
++                if (warnings.contains(AriGuardLink.Warning.INVALID)) {
++                    return new Result(Kind.INVALID);
++                }
++                if (AUTH_DESTINATION.matcher(parsed.getPath()).find()) {
++                    return new Result(Kind.AUTHENTICATION, warnings, null);
++                }
++                return new Result(Kind.LINK, warnings, null);
++            default:
++                // In custom schemes such as tg://login, the command can be the authority.
++                String destination = parsed.getAuthority() == null ? "" : parsed.getAuthority();
++                if (parsed.getPath() != null) {
++                    destination += parsed.getPath();
++                }
++                if (parsed.isOpaque()) {
++                    destination = parsed.getSchemeSpecificPart();
++                    int query = destination.indexOf('?');
++                    if (query >= 0) {
++                        destination = destination.substring(0, query);
++                    }
++                }
++                return new Result(AUTH_DESTINATION.matcher(destination).find()
++                        ? Kind.AUTHENTICATION : Kind.CUSTOM_SCHEME);
++        }
++    }
++
++    private static boolean isUnexpectedControl(int code, boolean uri) {
++        if (!uri && (code == '\r' || code == '\n' || code == '\t')) {
++            return false;
++        }
++        int category = Character.getType(code);
++        return Character.isISOControl(code) || category == Character.FORMAT || category == Character.SURROGATE;
++    }
++
++    static int sampleSize(int width, int height) {
++        long edge = Math.max(width, height);
++        int sample = 1;
++        while ((edge + sample - 1) / sample > MAX_IMAGE_EDGE) {
++            sample *= 2;
++        }
++        return sample;
++    }
++
++    static Result inspectPixels(int width, int height, int[] pixels) {
++        if (width <= 0 || height <= 0 || width > MAX_IMAGE_EDGE || height > MAX_IMAGE_EDGE
++                || pixels == null || pixels.length != width * height) {
++            return new Result(Kind.UNREADABLE);
++        }
++        LuminanceSource source = new RGBLuminanceSource(width, height, pixels);
++        for (LuminanceSource candidate : new LuminanceSource[]{source, source.invert()}) {
++            try {
++                return inspect(new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(candidate)),
++                        Collections.singletonMap(DecodeHintType.TRY_HARDER, Boolean.TRUE)).getText());
++            } catch (ReaderException ignored) {
++                // Try the other contrast polarity; decoder errors do not reach the UI.
++            }
++        }
++        return new Result(Kind.NO_QR);
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQrImage.java b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQrImage.java
+new file mode 100644
+index 0000000..760da2a
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQrImage.java
+@@ -0,0 +1,71 @@
++package org.telegram.ui;
++
++import android.content.ContentResolver;
++import android.graphics.Bitmap;
++import android.graphics.BitmapFactory;
++import android.net.Uri;
++
++import java.io.ByteArrayOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++
++final class AriShieldQrImage {
++    private static final int MAX_IMAGE_BYTES = 12 * 1024 * 1024;
++    private static final int MAX_SOURCE_EDGE = 32768;
++
++    private AriShieldQrImage() {}
++
++    static AriShieldQr.Result inspect(ContentResolver resolver, Uri uri) {
++        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
++            return new AriShieldQr.Result(AriShieldQr.Kind.UNREADABLE);
++        }
++        try (InputStream input = resolver.openInputStream(uri)) {
++            if (input == null) {
++                return new AriShieldQr.Result(AriShieldQr.Kind.UNREADABLE);
++            }
++            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
++            byte[] buffer = new byte[8192];
++            int count;
++            while ((count = input.read(buffer)) != -1) {
++                if (count > MAX_IMAGE_BYTES - bytes.size()) {
++                    return new AriShieldQr.Result(AriShieldQr.Kind.TOO_LARGE);
++                }
++                bytes.write(buffer, 0, count);
++            }
++            return inspectBitmap(bytes.toByteArray());
++        } catch (IOException | RuntimeException ignored) {
++            return new AriShieldQr.Result(AriShieldQr.Kind.UNREADABLE);
++        }
++    }
++
++    private static AriShieldQr.Result inspectBitmap(byte[] bytes) {
++        BitmapFactory.Options options = new BitmapFactory.Options();
++        options.inJustDecodeBounds = true;
++        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
++        if (options.outWidth <= 0 || options.outHeight <= 0) {
++            return new AriShieldQr.Result(AriShieldQr.Kind.UNREADABLE);
++        }
++        if (options.outWidth > MAX_SOURCE_EDGE || options.outHeight > MAX_SOURCE_EDGE) {
++            return new AriShieldQr.Result(AriShieldQr.Kind.TOO_LARGE);
++        }
++        options.inSampleSize = AriShieldQr.sampleSize(options.outWidth, options.outHeight);
++        options.inJustDecodeBounds = false;
++        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
++        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
++        if (bitmap == null) {
++            return new AriShieldQr.Result(AriShieldQr.Kind.UNREADABLE);
++        }
++        try {
++            int width = bitmap.getWidth();
++            int height = bitmap.getHeight();
++            if (width > AriShieldQr.MAX_IMAGE_EDGE || height > AriShieldQr.MAX_IMAGE_EDGE) {
++                return new AriShieldQr.Result(AriShieldQr.Kind.TOO_LARGE);
++            }
++            int[] pixels = new int[width * height];
++            bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
++            return AriShieldQr.inspectPixels(width, height, pixels);
++        } finally {
++            bitmap.recycle();
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/CameraScanActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/CameraScanActivity.java
+index b713977..f470b13 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/CameraScanActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/CameraScanActivity.java
+@@ -63,6 +63,7 @@ import com.google.zxing.RGBLuminanceSource;
+ import com.google.zxing.Result;
+ import com.google.zxing.ResultPoint;
+ import com.google.zxing.common.GlobalHistogramBinarizer;
++import com.google.zxing.common.HybridBinarizer;
+ import com.google.zxing.qrcode.QRCodeReader;
+ 
+ import org.telegram.messenger.AndroidUtilities;
+@@ -160,6 +161,7 @@ public class CameraScanActivity extends BaseFragment {
+     public static final int TYPE_QR = 1;
+     public static final int TYPE_QR_LOGIN = 2;
+     public static final int TYPE_QR_WEB_BOT = 3;
++    public static final int TYPE_QR_ARISHIELD = 4;
+ 
+     public interface CameraScanActivityDelegate {
+         default void didFindMrzInfo(MrzRecognizer.Result result) {
+@@ -257,7 +259,9 @@ public class CameraScanActivity extends BaseFragment {
+         if (isQr()) {
+             Utilities.globalQueue.postRunnable(() -> {
+                 qrReader = new QRCodeReader();
+-                visionQrReader = new BarcodeDetector.Builder(ApplicationLoader.applicationContext).setBarcodeFormats(Barcode.QR_CODE).build();
++                if (currentType != TYPE_QR_ARISHIELD) {
++                    visionQrReader = new BarcodeDetector.Builder(ApplicationLoader.applicationContext).setBarcodeFormats(Barcode.QR_CODE).build();
++                }
+             });
+         }
+ 
+@@ -372,7 +376,7 @@ public class CameraScanActivity extends BaseFragment {
+                         cameraView.layout(0, 0, cameraView.getMeasuredWidth(), cameraView.getMeasuredHeight());
+                     }
+                     int size = (int) (Math.min(width, height) / 1.5f);
+-                    if (currentType == TYPE_QR) {
++                    if (currentType == TYPE_QR || currentType == TYPE_QR_ARISHIELD) {
+                         y = (height - size) / 2 - titleTextView.getMeasuredHeight() - dp(30);
+                     } else {
+                         y = (height - size) / 2 - titleTextView.getMeasuredHeight() - dp(64);
+@@ -630,7 +634,10 @@ public class CameraScanActivity extends BaseFragment {
+             if (needGalleryButton) {
+                 //titleTextView.setText(LocaleController.getString(R.string.WalletScanCode));
+             } else {
+-                if (currentType == TYPE_QR || currentType == TYPE_QR_WEB_BOT) {
++                if (currentType == TYPE_QR_ARISHIELD) {
++                    titleTextView.setText(LocaleController.getString(R.string.arigram_shield_qr_camera));
++                    descriptionText.setText(LocaleController.getString(R.string.arigram_shield_qr_camera_detail));
++                } else if (currentType == TYPE_QR || currentType == TYPE_QR_WEB_BOT) {
+                     titleTextView.setText(LocaleController.getString(R.string.AuthAnotherClientScan));
+                 } else {
+                     String text = LocaleController.getString(R.string.AuthAnotherClientInfo5);
+@@ -1354,7 +1361,8 @@ public class CameraScanActivity extends BaseFragment {
+                     height = size.getHeight();
+                 }
+ 
+-                Result result = qrReader.decode(new BinaryBitmap(new GlobalHistogramBinarizer(source)));
++                Result result = qrReader.decode(new BinaryBitmap(currentType == TYPE_QR_ARISHIELD
++                        ? new HybridBinarizer(source) : new GlobalHistogramBinarizer(source)));
+                 if (result == null) {
+                     onNoQrFound();
+                     return null;
+@@ -1422,7 +1430,8 @@ public class CameraScanActivity extends BaseFragment {
+ 
+ 
+     private boolean isQr() {
+-        return currentType == TYPE_QR || currentType == TYPE_QR_LOGIN || currentType == TYPE_QR_WEB_BOT;
++        return currentType == TYPE_QR || currentType == TYPE_QR_LOGIN
++                || currentType == TYPE_QR_WEB_BOT || currentType == TYPE_QR_ARISHIELD;
+     }
+ 
+     @Override
+diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
+index ee78268..d80ecf7 100644
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -105,7 +105,23 @@
+     <string name="arigram_shield_sessions_title">Сессии аккаунта</string>
+     <string name="arigram_shield_sessions_detail">Backend управляет только сессиями кабинета AriGram. Сессии Telegram проверяются и завершаются в официальном разделе «Устройства» Telegram.</string>
+     <string name="arigram_shield_qr_title">Декодирование QR и проверка адреса</string>
+-    <string name="arigram_shield_qr_detail">Пока не реализовано. AriGuard распознаёт текстовые просьбы войти по QR, но ещё не анализирует изображения QR-кодов.</string>
++    <string name="arigram_shield_qr_detail">Наведите камеру или выберите изображение. AriShield проверит QR на устройстве и покажет только предупреждения.</string>
++    <string name="arigram_shield_qr_camera">Сканировать QR-код</string>
++    <string name="arigram_shield_qr_camera_detail">Наведите камеру на QR-код для проверки на устройстве.</string>
++    <string name="arigram_shield_qr_camera_unavailable">Камера недоступна на этом устройстве. Проверьте QR-код с изображения.</string>
++    <string name="arigram_shield_qr_camera_denied">Доступ к камере не предоставлен. Вы по-прежнему можете выбрать изображение.</string>
++    <string name="arigram_shield_qr_file">Проверить QR-код с изображения</string>
++    <string name="arigram_shield_qr_picker_unavailable">Системный выбор файлов недоступен.</string>
++    <string name="arigram_shield_qr_reading">Проверка изображения на устройстве…</string>
++    <string name="arigram_shield_qr_not_found">Не удалось распознать QR-код. Попробуйте более чёткое изображение или обрежьте его вокруг кода.</string>
++    <string name="arigram_shield_qr_unreadable">Не удалось открыть или декодировать изображение.</string>
++    <string name="arigram_shield_qr_too_large">Размер изображения превышает предел. Выберите изображение меньшего размера.</string>
++    <string name="arigram_shield_qr_invalid">В QR-коде содержится некорректный адрес или неподдерживаемый текст.</string>
++    <string name="arigram_shield_qr_private">QR-код может содержать закрытые данные Wi-Fi, контакта или календаря.</string>
++    <string name="arigram_shield_qr_otp">QR-код может содержать секрет для настройки одноразовых паролей.</string>
++    <string name="arigram_shield_qr_auth">QR-код указывает на вход или авторизацию.</string>
++    <string name="arigram_shield_qr_unsafe">QR-код содержит адрес, который может вызвать небезопасное действие.</string>
++    <string name="arigram_shield_qr_custom">QR-код указывает на действие в другом приложении.</string>
+     <string name="arigram_shield_image_title">OCR изображений и проверка скриншотов</string>
+     <string name="arigram_shield_image_detail">Локальное распознавание текста на PNG/JPG и поиск мошеннических скриншотов запланированы и пока не работают.</string>
+     <string name="arigram_shield_file_title">Проверка APK, EXE и архивов</string>
+diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
+index 7f84f5d..bee8e2c 100644
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -105,7 +105,23 @@
+     <string name="arigram_shield_sessions_title">Account sessions</string>
+     <string name="arigram_shield_sessions_detail">Backend controls only AriGram cabinet sessions. Telegram sessions are reviewed and revoked in Telegram's own Devices screen.</string>
+     <string name="arigram_shield_qr_title">QR decoding and destination checks</string>
+-    <string name="arigram_shield_qr_detail">Not implemented yet. AriGuard currently detects QR-login requests described in message text, not QR images.</string>
++    <string name="arigram_shield_qr_detail">Scan with the camera or choose an image. AriShield checks the QR code on this device and shows only warnings.</string>
++    <string name="arigram_shield_qr_camera">Scan a QR code</string>
++    <string name="arigram_shield_qr_camera_detail">Point your camera at a QR code to check it on this device.</string>
++    <string name="arigram_shield_qr_camera_unavailable">Camera unavailable on this device. Choose an image to check a QR code.</string>
++    <string name="arigram_shield_qr_camera_denied">Camera permission was denied. You can still choose an image.</string>
++    <string name="arigram_shield_qr_file">Check a QR code from an image</string>
++    <string name="arigram_shield_qr_picker_unavailable">The system file picker is unavailable.</string>
++    <string name="arigram_shield_qr_reading">Checking the image on this device…</string>
++    <string name="arigram_shield_qr_not_found">No readable QR code found. Try a clearer image or crop around the code.</string>
++    <string name="arigram_shield_qr_unreadable">The image could not be opened or decoded.</string>
++    <string name="arigram_shield_qr_too_large">This image exceeds the size limit. Choose a smaller image.</string>
++    <string name="arigram_shield_qr_invalid">The QR code contains an invalid address or unsupported text.</string>
++    <string name="arigram_shield_qr_private">This QR code can contain private Wi-Fi, contact, or calendar details.</string>
++    <string name="arigram_shield_qr_otp">This QR code can contain a one-time password setup secret.</string>
++    <string name="arigram_shield_qr_auth">This QR code points to a sign-in or authorization action.</string>
++    <string name="arigram_shield_qr_unsafe">This QR code contains an address that can trigger an unsafe action.</string>
++    <string name="arigram_shield_qr_custom">This QR code points to an action in another app.</string>
+     <string name="arigram_shield_image_title">Image OCR and screenshot scam detection</string>
+     <string name="arigram_shield_image_detail">Local OCR for PNG/JPG scam screenshots is planned and is not active in this build.</string>
+     <string name="arigram_shield_file_title">APK, EXE and archive inspection</string>

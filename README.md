@@ -84,6 +84,24 @@ GitHub Actions проверяет патч на pull request. Для ручно�
 - Не дополнять файл фиктивными данными и не отключать полезные оптимизации только ради размера. Если фактический размер выходит за границы, универсальный релиз блокируется до согласования состава. Подпись, проверка SDK, локализации, 16 KiB-выравнивания и испытания на устройствах обязательны.
 - Фактический результат компиляции и запуск на каждой архитектуре пока не подтверждены этим изменением.
 
-## AriShield / integrated release candidate
+## AriShield
 
-The release-readiness branch retains the separate AriVPN client, handshake checks, numeric profile-link handling and APK/ABI verification. This integration adds the RU/EN AriShield dashboard and shared offline message regression vectors. Source verification is not a full native build. QR image decoding, OCR and device acceptance remain pending. The existing native-build environment and its branch restrictions are unchanged.
+Откройте настройки **AriShield** и выберите сканирование камерой или проверку
+QR с изображения. Камера использует локальный декодер ZXing, а файл
+открывается через системный диалог Android. AriShield показывает категории
+предупреждений, включая подозрительные адреса, переходы для входа и приватные
+данные. Содержимое QR не отображается и не используется для открытия ссылок
+или входа. Для изображения действует предел 12 МиБ, большие изображения
+масштабируются перед распознаванием. Проверка OCR остаётся отдельной задачей.
+
+Для проверки добавьте третьим аргументом JAR ZXing Core 3.5.4 из тех же
+зависимостей, что и у проекта.
+
+```bash
+bash tests/run.sh upstream /path/to/tunnel.aar /path/to/core-3.5.4.jar
+```
+
+Этот прогон проверяет распознавание PNG, в том числе повёрнутых и инвертированных
+QR, пределы размеров и категории предупреждений. Для приёмки Android установите
+нативную сборку и проверьте QR через системный выбор файла и камеру с проверкой
+разрешения, отказа, отмены и закрытия экрана во время обработки.

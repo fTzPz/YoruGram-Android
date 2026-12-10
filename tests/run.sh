@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 2 ]]; then
-    echo "Usage: bash tests/run.sh CLIENT_TREE TUNNEL_AAR" >&2
+if [[ $# != 2 && $# != 3 ]]; then
+    echo "Usage: bash tests/run.sh CLIENT_TREE TUNNEL_AAR [ZXING_JAR]" >&2
     exit 2
 fi
 
 test_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 client_sources="$1/TMessagesProj/src/main/java/org/telegram/ui"
-python3 - "$1/TMessagesProj/src/main/res" <<'PY'
+python3 - "$1/TMessagesProj/src/main/res" "$client_sources" <<'PY'
 from pathlib import Path
+import re
 import sys
 from xml.etree import ElementTree
 
@@ -22,6 +23,9 @@ required = {
     "arigram_shield_image_title", "arigram_shield_file_title",
     "arigram_shield_network_title", "arigram_shield_disclaimer",
 }
+for filename in ("AriShieldActivity.java", "CameraScanActivity.java"):
+    source = (Path(sys.argv[2]) / filename).read_text(encoding="utf-8")
+    required.update(re.findall(r"R\.string\.(arigram_shield_qr_\w+)", source))
 for language in ("values", "values-ru"):
     root = ElementTree.parse(resources / language / "arigram.xml").getroot()
     names = {node.attrib.get("name") for node in root.findall("string")}
@@ -48,3 +52,11 @@ java -cp "$output:$classpath" org.telegram.ui.AriGuardLinkTest
 java -cp "$output:$classpath" org.telegram.ui.AriGuardMessageTest
 java -cp "$output:$classpath" org.telegram.ui.AriShieldVectorTest "$test_dir/../docs/ARISHIELD_TEST_VECTORS.tsv"
 java -cp "$output:$classpath" org.telegram.ui.AriModerationTest
+
+if [[ $# == 3 ]]; then
+    qr_classpath="$classpath:$output:$3"
+    javac -cp "$qr_classpath" -d "$output" \
+        "$client_sources/AriShieldQr.java" "$client_sources/AriShieldQrImage.java" \
+        "$test_dir/AriShieldQrTest.java"
+    java -Djava.awt.headless=true -cp "$qr_classpath" org.telegram.ui.AriShieldQrTest
+fi
