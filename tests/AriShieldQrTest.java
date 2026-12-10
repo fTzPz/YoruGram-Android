@@ -30,6 +30,8 @@ final class AriShieldQrTest {
         expect(AriShieldQr.Kind.UNSAFE_SCHEME, "javascript:void(0)");
         expect(AriShieldQr.Kind.UNSAFE_SCHEME, "content://example/private");
         expect(AriShieldQr.Kind.INVALID, "https://");
+        expect(AriShieldQr.Kind.INVALID, "https:443");
+        expect(AriShieldQr.Kind.INVALID, "http:80");
         expect(AriShieldQr.Kind.INVALID, "https://example.org/\nlogin");
         expect(AriShieldQr.Kind.INVALID, "https://exa\u200bmple.org");
         expect(AriShieldQr.Kind.INVALID, "x".repeat(4001));
@@ -45,6 +47,7 @@ final class AriShieldQrTest {
         checkQr("https://example.org/%6cogin", AriShieldQr.Kind.AUTHENTICATION, false, false);
         checkQr("WIFI:S:Example;P:synthetic;;", AriShieldQr.Kind.PRIVATE_DATA, true, false);
         checkQr("Перешли код из Telegram", AriShieldQr.Kind.TEXT, false, true);
+        checkQr("https:443", AriShieldQr.Kind.INVALID, false, false);
 
         int[] blank = new int[320 * 240];
         Arrays.fill(blank, 0xffffffff);

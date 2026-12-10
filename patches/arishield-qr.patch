@@ -198,10 +198,10 @@ index 54ab55b..4d42c6e 100644
          cell.setText(getString(title) + "\n" + getString(status) + "\n" + getString(detail));
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java
 new file mode 100644
-index 0000000..69d64c8
+index 0000000..3b182ab
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,150 @@
 +package org.telegram.ui;
 +
 +import com.google.zxing.BinaryBitmap;
@@ -289,6 +289,9 @@ index 0000000..69d64c8
 +                return new Result(Kind.UNSAFE_SCHEME);
 +            case "http":
 +            case "https":
++                if (parsed.getRawAuthority() == null) {
++                    return new Result(Kind.INVALID);
++                }
 +                EnumSet<AriGuardLink.Warning> warnings = AriGuardLink.inspect(address).warnings;
 +                if (warnings.contains(AriGuardLink.Warning.INVALID)) {
 +                    return new Result(Kind.INVALID);

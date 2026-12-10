@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 2 && $# != 3 ]]; then
-    echo "Usage: bash tests/run.sh CLIENT_TREE TUNNEL_AAR [ZXING_JAR]" >&2
+if [[ $# != 3 ]]; then
+    echo "Usage: bash tests/run.sh CLIENT_TREE TUNNEL_AAR ZXING_JAR" >&2
     exit 2
 fi
 
@@ -53,10 +53,8 @@ java -cp "$output:$classpath" org.telegram.ui.AriGuardMessageTest
 java -cp "$output:$classpath" org.telegram.ui.AriShieldVectorTest "$test_dir/../docs/ARISHIELD_TEST_VECTORS.tsv"
 java -cp "$output:$classpath" org.telegram.ui.AriModerationTest
 
-if [[ $# == 3 ]]; then
-    qr_classpath="$classpath:$output:$3"
-    javac -cp "$qr_classpath" -d "$output" \
-        "$client_sources/AriShieldQr.java" "$client_sources/AriShieldQrImage.java" \
-        "$test_dir/AriShieldQrTest.java"
-    java -Djava.awt.headless=true -cp "$qr_classpath" org.telegram.ui.AriShieldQrTest
-fi
+qr_classpath="$classpath:$output:$3"
+javac -cp "$qr_classpath" -d "$output" \
+    "$client_sources/AriShieldQr.java" "$client_sources/AriShieldQrImage.java" \
+    "$test_dir/AriShieldQrTest.java"
+java -Djava.awt.headless=true -cp "$qr_classpath" org.telegram.ui.AriShieldQrTest

@@ -30,17 +30,22 @@ jobs:
           packages: 'platform-tools'
       - name: Test APK native-library verification
         run: python3 -m unittest discover -s tests -p 'test_verify_apk.py'
-      - name: Test WireGuard profile handling and offline link checks
+      - name: Test WireGuard, AriGuard, AriShield QR and AriModeration
         shell: bash
         run: |
           set -euo pipefail
           sdkmanager 'platforms;android-36'
           tunnel_version=$(sed -nE "s/.*com\.wireguard\.android:tunnel:([0-9.]+)'.*/\1/p" upstream/TMessagesProj/build.gradle)
+          zxing_version=$(sed -nE "s/.*com\.google\.zxing:core:([0-9.]+)'.*/\1/p" upstream/TMessagesProj/build.gradle)
           test -n "$tunnel_version"
+          test -n "$zxing_version"
           curl --fail --silent --show-error --location \
             "https://repo.maven.apache.org/maven2/com/wireguard/android/tunnel/$tunnel_version/tunnel-$tunnel_version.aar" \
             --output "$RUNNER_TEMP/tunnel.aar"
-          bash tests/run.sh upstream "$RUNNER_TEMP/tunnel.aar"
+          curl --fail --silent --show-error --location \
+            "https://repo.maven.apache.org/maven2/com/google/zxing/core/$zxing_version/core-$zxing_version.jar" \
+            --output "$RUNNER_TEMP/zxing-core.jar"
+          bash tests/run.sh upstream "$RUNNER_TEMP/tunnel.aar" "$RUNNER_TEMP/zxing-core.jar"
   check-native-config:
     if: >-
       (github.ref == 'refs/heads/feature/android' && (github.event_name == 'workflow_dispatch' ||
