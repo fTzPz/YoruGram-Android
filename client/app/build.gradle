@@ -1,5 +1,15 @@
 plugins { id 'com.android.application' }
 
+def debugKeystore = rootProject.file('.deps/debug.keystore')
+def debugFingerprint = ''
+if (debugKeystore.isFile()) {
+    def keystore = java.security.KeyStore.getInstance(debugKeystore, 'android'.toCharArray())
+    def certificate = keystore.getCertificate('androiddebugkey')
+    if (certificate == null) throw new GradleException('Debug keystore must contain androiddebugkey.')
+    debugFingerprint = java.security.MessageDigest.getInstance('SHA-256')
+            .digest(certificate.encoded).encodeHex().toString()
+}
+
 def experimentalAlwaysOn = System.getenv('ARIVPN_EXPERIMENTAL_ALWAYS_ON') == '1'
 if (experimentalAlwaysOn && gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }) {
     throw new GradleException('Always-on is gated to separate debug acceptance builds until Android device validation passes.')
@@ -18,8 +28,8 @@ android {
         applicationId 'app.arigram.vpn'
         minSdk 24
         targetSdk 36
-        versionCode 8
-        versionName '0.1.7'
+        versionCode 9
+        versionName '0.1.8'
         resValue 'string', 'arivpn_version', versionName
         manifestPlaceholders = [experimentalAlwaysOn: experimentalAlwaysOn.toString()]
         buildConfigField 'boolean', 'ARIVPN_EXPERIMENTAL_ALWAYS_ON', experimentalAlwaysOn.toString()
@@ -33,7 +43,7 @@ android {
     }
     signingConfigs {
         debug {
-            storeFile rootProject.file('.deps/debug.keystore')
+            storeFile debugKeystore
             storePassword 'android'
             keyAlias 'androiddebugkey'
             keyPassword 'android'
@@ -43,7 +53,7 @@ android {
         debug {
             applicationIdSuffix experimentalAlwaysOn ? '.debug.alwayson' : '.debug'
             versionNameSuffix experimentalAlwaysOn ? '-alwayson-test' : '-debug'
-            buildConfigField 'String', 'ARIVPN_EXPECTED_CERT_SHA256', '"74211521cf707cb5eee29ace5bad35f242100c681afa72d98c42b6ed09cd446f"'
+            buildConfigField 'String', 'ARIVPN_EXPECTED_CERT_SHA256', '"' + debugFingerprint + '"'
         }
         release {
             minifyEnabled false
