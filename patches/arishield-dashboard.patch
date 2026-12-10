@@ -1,0 +1,171 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -817,2 +817,3 @@
+         items.add(SettingCell.Factory.of(32, 0xFF8955E8, 0xFF6238B5, R.drawable.msg_report, getString(R.string.arigram_moderation)));
++        items.add(SettingCell.Factory.of(33, 0xFF8955E8, 0xFF6238B5, R.drawable.settings_privacy, getString(R.string.arigram_shield)));
+         items.add(UItem.asShadow(null));
+@@ -967,5 +967,8 @@
+             case 32:
+                 presentSettingFragment(new AriModerationActivity(null));
+                 break;
++            case 33:
++                presentSettingFragment(new AriShieldActivity());
++                break;
+ 
+             case 11:
+
+diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -86,2 +86,25 @@
+     <string name="arigram_moderation_no_match">No matches for these rules.</string>
++    <string name="arigram_shield">AriShield Security</string>
++    <string name="arigram_shield_intro">Security status for checks that are implemented, partial or still planned. A heuristic cannot prove that a message or file is safe.</string>
++    <string name="arigram_shield_status_active">● ACTIVE</string>
++    <string name="arigram_shield_status_partial">◐ PARTIAL</string>
++    <string name="arigram_shield_status_planned">○ PLANNED</string>
++    <string name="arigram_shield_message_title">Message and credential analysis</string>
++    <string name="arigram_shield_message_detail">Local, opt-in text heuristics detect credential requests, giveaway/payment pressure, QR-login lures and remote-access requests. This is not antivirus.</string>
++    <string name="arigram_shield_link_title">Link structure inspection</string>
++    <string name="arigram_shield_link_detail">Local checks detect structural warnings such as HTTP, IP addresses, IDN, URL shorteners and unusual ports. Live domain reputation is not yet checked.</string>
++    <string name="arigram_shield_sessions_title">Account sessions</string>
++    <string name="arigram_shield_sessions_detail">Backend controls only AriGram cabinet sessions. Telegram sessions are reviewed and revoked in Telegram's own Devices screen.</string>
++    <string name="arigram_shield_qr_title">QR decoding and destination checks</string>
++    <string name="arigram_shield_qr_detail">Not implemented yet. AriGuard currently detects QR-login requests described in message text, not QR images.</string>
++    <string name="arigram_shield_image_title">Image OCR and screenshot scam detection</string>
++    <string name="arigram_shield_image_detail">Local OCR for PNG/JPG scam screenshots is planned and is not active in this build.</string>
++    <string name="arigram_shield_file_title">APK, EXE and archive inspection</string>
++    <string name="arigram_shield_file_detail">File metadata and malware scanning are planned. This build does not scan installed apps or execute files.</string>
++    <string name="arigram_shield_network_title">Backend and network-edge protection</string>
++    <string name="arigram_shield_network_detail">WAF, provider-side DDoS mitigation and full infrastructure monitoring are not yet verified as active controls.</string>
++    <string name="arigram_shield_open_guard">Open AriGuard checks</string>
++    <string name="arigram_shield_open_sessions">Review Telegram sessions</string>
++    <string name="arigram_shield_open_privacy">Open AriPrivacy</string>
++    <string name="arigram_shield_disclaimer">A missing warning does not mean safe. Status applies only to the specific check described above.</string>
+ </resources>
+diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -86,2 +86,25 @@
+     <string name="arigram_moderation_no_match">По этим правилам совпадений нет.</string>
++    <string name="arigram_shield">Защита AriShield</string>
++    <string name="arigram_shield_intro">Состояние реализованных, частично работающих и запланированных проверок. Эвристика не доказывает безопасность сообщения или файла.</string>
++    <string name="arigram_shield_status_active">● АКТИВНО</string>
++    <string name="arigram_shield_status_partial">◐ ЧАСТИЧНО</string>
++    <string name="arigram_shield_status_planned">○ ЗАПЛАНИРОВАНО</string>
++    <string name="arigram_shield_message_title">Анализ сообщений и запросов секретных данных</string>
++    <string name="arigram_shield_message_detail">Локальная проверка по желанию пользователя обнаруживает запросы кодов и паролей, подозрительные розыгрыши, платежи, QR-вход и удалённый доступ. Это не антивирус.</string>
++    <string name="arigram_shield_link_title">Проверка структуры ссылок</string>
++    <string name="arigram_shield_link_detail">Локально выявляются HTTP, IP-адреса, IDN, сокращатели ссылок и необычные порты. Репутация доменов в реальном времени пока не проверяется.</string>
++    <string name="arigram_shield_sessions_title">Сессии аккаунта</string>
++    <string name="arigram_shield_sessions_detail">Backend управляет только сессиями кабинета AriGram. Сессии Telegram проверяются и завершаются в официальном разделе «Устройства» Telegram.</string>
++    <string name="arigram_shield_qr_title">Декодирование QR и проверка адреса</string>
++    <string name="arigram_shield_qr_detail">Пока не реализовано. AriGuard распознаёт текстовые просьбы войти по QR, но ещё не анализирует изображения QR-кодов.</string>
++    <string name="arigram_shield_image_title">OCR изображений и проверка скриншотов</string>
++    <string name="arigram_shield_image_detail">Локальное распознавание текста на PNG/JPG и поиск мошеннических скриншотов запланированы и пока не работают.</string>
++    <string name="arigram_shield_file_title">Проверка APK, EXE и архивов</string>
++    <string name="arigram_shield_file_detail">Проверка метаданных файлов и поиск вредоносного ПО запланированы. Эта версия не сканирует установленные приложения и не запускает файлы.</string>
++    <string name="arigram_shield_network_title">Защита Backend и сетевого периметра</string>
++    <string name="arigram_shield_network_detail">WAF, DDoS-защита на стороне провайдера и полный мониторинг инфраструктуры пока не подтверждены как действующие меры.</string>
++    <string name="arigram_shield_open_guard">Открыть проверки AriGuard</string>
++    <string name="arigram_shield_open_sessions">Проверить сессии Telegram</string>
++    <string name="arigram_shield_open_privacy">Открыть AriPrivacy</string>
++    <string name="arigram_shield_disclaimer">Отсутствие предупреждения не означает безопасность. Статус относится только к конкретной проверке, описанной выше.</string>
+ </resources>
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldActivity.java
+new file mode 100644
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldActivity.java
+@@ -0,0 +1,90 @@
++package org.telegram.ui;
++
++import static org.telegram.messenger.LocaleController.getString;
++
++import android.content.Context;
++import android.view.View;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++
++import org.telegram.messenger.R;
++import org.telegram.ui.ActionBar.ActionBar;
++import org.telegram.ui.ActionBar.BaseFragment;
++import org.telegram.ui.ActionBar.Theme;
++import org.telegram.ui.Cells.TextInfoPrivacyCell;
++import org.telegram.ui.Cells.TextSettingsCell;
++
++final class AriShieldActivity extends BaseFragment {
++    @Override
++    public View createView(Context context) {
++        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
++        actionBar.setTitle(getString(R.string.arigram_shield));
++        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
++            @Override
++            public void onItemClick(int id) {
++                if (id == -1) {
++                    finishFragment();
++                }
++            }
++        });
++
++        ScrollView scroll = new ScrollView(context);
++        scroll.setFillViewport(true);
++        scroll.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
++        LinearLayout rows = new LinearLayout(context);
++        rows.setOrientation(LinearLayout.VERTICAL);
++        scroll.addView(rows);
++
++        TextInfoPrivacyCell intro = new TextInfoPrivacyCell(context, getResourceProvider());
++        intro.setText(getString(R.string.arigram_shield_intro));
++        rows.addView(intro);
++
++        addStatus(rows, R.string.arigram_shield_message_title,
++                R.string.arigram_shield_status_active, R.string.arigram_shield_message_detail);
++        addStatus(rows, R.string.arigram_shield_link_title,
++                R.string.arigram_shield_status_active, R.string.arigram_shield_link_detail);
++        addStatus(rows, R.string.arigram_shield_sessions_title,
++                R.string.arigram_shield_status_partial, R.string.arigram_shield_sessions_detail);
++        addStatus(rows, R.string.arigram_shield_qr_title,
++                R.string.arigram_shield_status_planned, R.string.arigram_shield_qr_detail);
++        addStatus(rows, R.string.arigram_shield_image_title,
++                R.string.arigram_shield_status_planned, R.string.arigram_shield_image_detail);
++        addStatus(rows, R.string.arigram_shield_file_title,
++                R.string.arigram_shield_status_planned, R.string.arigram_shield_file_detail);
++        addStatus(rows, R.string.arigram_shield_network_title,
++                R.string.arigram_shield_status_planned, R.string.arigram_shield_network_detail);
++
++        addRow(rows, R.string.arigram_shield_open_guard,
++                () -> presentAccountFragment(new AriGuardActivity()));
++        addRow(rows, R.string.arigram_shield_open_sessions,
++                () -> presentAccountFragment(new SessionsActivity(0)));
++        addRow(rows, R.string.arigram_shield_open_privacy,
++                () -> presentAccountFragment(new AriPrivacyActivity()));
++
++        TextInfoPrivacyCell disclaimer = new TextInfoPrivacyCell(context, getResourceProvider());
++        disclaimer.setText(getString(R.string.arigram_shield_disclaimer));
++        rows.addView(disclaimer);
++
++        fragmentView = scroll;
++        return fragmentView;
++    }
++
++    private void addStatus(LinearLayout rows, int title, int status, int detail) {
++        TextInfoPrivacyCell cell = new TextInfoPrivacyCell(rows.getContext(), getResourceProvider());
++        cell.setText(getString(title) + "\n" + getString(status) + "\n" + getString(detail));
++        rows.addView(cell);
++    }
++
++    private void addRow(LinearLayout rows, int title, Runnable action) {
++        TextSettingsCell row = new TextSettingsCell(rows.getContext(), getResourceProvider());
++        row.setText(getString(title), true);
++        row.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
++        row.setOnClickListener(view -> action.run());
++        rows.addView(row);
++    }
++
++    private void presentAccountFragment(BaseFragment fragment) {
++        fragment.setCurrentAccount(currentAccount);
++        presentFragment(fragment);
++    }
++}

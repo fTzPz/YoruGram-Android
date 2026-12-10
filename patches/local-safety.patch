@@ -52,7 +52,7 @@ index 3689a41..cc2fecd 100644
 -        + "(?:(?:me|us|your|the|нам|мне|свой|ваш)\\s+){0,3}"
 -        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|токен\\s+сессии)");
 +        + REQUEST_FILLERS
-+        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|токен\\s+сессии"
++        + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|discord\\s+token|токен\\s+(?:сессии|discord)"
 +        + "|cvv2?|cvc2?|card(?:['’]s)?\\s+security\\s+code|код\\s+безопасности\\s+карты)");
 +    private static final Pattern REMOTE_ACCESS = request(
 +        "(?:download|install|open|start|run|launch|скача\\p{L}*|установ\\p{L}*|открой\\p{L}*|запусти\\p{L}*)\\s+"
@@ -97,7 +97,7 @@ index 9f435c0..4b4afdc 100644
      <string name="arigram_guard_message_none">Известных признаков не обнаружено.</string>
      <string name="arigram_guard_message_disclaimer">Это локальная эвристика, а не подтверждение безопасности или личности отправителя.</string>
 -    <string name="arigram_guard_message_credentials">Запрос пароля, секретной фразы или кода входа.</string>
-+    <string name="arigram_guard_message_credentials">Запрос пароля, секретной фразы, кода входа или кода безопасности карты.</string>
++    <string name="arigram_guard_message_credentials">Запрос пароля, токена аккаунта, секретной фразы, кода входа или кода безопасности карты.</string>
 +    <string name="arigram_guard_message_remote">Запрос удалённого доступа или использования программы удалённого управления.</string>
      <string name="arigram_guard_message_giveaway">Розыгрыш с предложением забрать приз.</string>
      <string name="arigram_guard_message_payment">Предложение внести предоплату или комиссию.</string>
@@ -111,7 +111,7 @@ index 16ac110..8560b33 100644
      <string name="arigram_guard_message_none">No known indicators found.</string>
      <string name="arigram_guard_message_disclaimer">This is a local heuristic, not proof of safety or the sender identity.</string>
 -    <string name="arigram_guard_message_credentials">Request for a password, recovery phrase or login code.</string>
-+    <string name="arigram_guard_message_credentials">Request for a password, recovery phrase, login code or card security code.</string>
++    <string name="arigram_guard_message_credentials">Request for a password, account token, recovery phrase, login code or card security code.</string>
 +    <string name="arigram_guard_message_remote">Request for remote access or use of remote-control software.</string>
      <string name="arigram_guard_message_giveaway">Giveaway with a request to claim a prize.</string>
      <string name="arigram_guard_message_payment">Request to pay an upfront fee.</string>
