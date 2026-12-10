@@ -1,0 +1,32 @@
+diff --git a/TMessagesProj/build.gradle b/TMessagesProj/build.gradle
+index 2668755..9e64f5a 100644
+--- a/TMessagesProj/build.gradle
++++ b/TMessagesProj/build.gradle
+@@ -187,6 +187,13 @@
+ 
+     buildTypes {
+         debug {
++            if (providers.environmentVariable("ARIGRAM_ANDROID_COMPACT_NATIVE_DEBUG").orNull == "1") {
++                externalNativeBuild {
++                    cmake {
++                        arguments '-DCMAKE_C_FLAGS_DEBUG=-g0', '-DCMAKE_CXX_FLAGS_DEBUG=-g0'
++                    }
++                }
++            }
+             jniDebuggable true
+             shrinkResources false
+             multiDexEnabled true
+diff --git a/TMessagesProj_AppStandalone/build.gradle b/TMessagesProj_AppStandalone/build.gradle
+index 1575aff..155ff57 100644
+--- a/TMessagesProj_AppStandalone/build.gradle
++++ b/TMessagesProj_AppStandalone/build.gradle
+@@ -81,7 +81,8 @@
+             minifyEnabled false
+             multiDexEnabled true
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
+-            ndk.debugSymbolLevel = 'FULL'
++            ndk.debugSymbolLevel = providers.environmentVariable("ARIGRAM_ANDROID_COMPACT_NATIVE_DEBUG").orNull == "1"
++                    ? 'NONE' : 'FULL'
+         }
+         standalone {
+             matchingFallbacks = ['release']

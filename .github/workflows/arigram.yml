@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   verify-source:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/work/arigram-android-build-20261211' && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,8 +52,9 @@ jobs:
       (github.event_name == 'push' && (contains(github.event.head_commit.message, '[native-build]') || contains(github.event.head_commit.message, '[pilot-build]'))))) ||
       (github.event_name == 'workflow_dispatch' && github.event.repository.private == true &&
       (github.ref == 'refs/heads/work/arigram-android-release-readiness-20261209' ||
-      (github.ref == 'refs/heads/work/arigram-otp-acceptance-20261209' && inputs.package == 'debug')))
-    runs-on: ubuntu-latest
+      ((github.ref == 'refs/heads/work/arigram-otp-acceptance-20261209' ||
+      github.ref == 'refs/heads/work/arigram-android-build-20261211') && inputs.package == 'debug')))
+    runs-on: ${{ github.ref == 'refs/heads/work/arigram-android-build-20261211' && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-latest' }}
     environment: native-build
     timeout-minutes: 5
     steps:
@@ -135,7 +136,7 @@ jobs:
     if: >-
       !cancelled() && needs.verify-source.result == 'success' && needs.check-native-config.result == 'success' &&
       (needs.compile-pilot-native.result == 'success' || needs.compile-pilot-native.result == 'skipped')
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.ref == 'refs/heads/work/arigram-android-build-20261211' && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-latest' }}
     environment: native-build
     steps:
       - uses: actions/checkout@v4
@@ -151,6 +152,9 @@ jobs:
       - run: bash checkout-upstream.sh upstream --submodules
       - name: Install Android components
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Check NASM for x86 Android libraries
+        if: github.ref == 'refs/heads/work/arigram-android-build-20261211'
+        run: nasm -v
       - name: Restore ARM64 compiler cache
         if: needs.compile-pilot-native.result == 'success'
         uses: actions/cache/restore@v4
@@ -181,6 +185,7 @@ jobs:
           ARIGRAM_SERVICE_ORIGIN: ${{ vars.ARIGRAM_SERVICE_ORIGIN }}
           FIREBASE_CONFIG: ${{ secrets.ARIGRAM_GOOGLE_SERVICES_JSON }}
           ARIGRAM_BUILD_VARIANT: ${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot') || 'debug' }}
+          ARIGRAM_ANDROID_COMPACT_NATIVE_DEBUG: ${{ github.ref == 'refs/heads/work/arigram-android-build-20261211' && '1' || '0' }}
           ARIGRAM_ANDROID_KEYSTORE_B64: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_KEYSTORE_B64 || '' }}
           ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_RELEASE_STORE_PASSWORD || '' }}
           ARIGRAM_ANDROID_RELEASE_KEY_ALIAS: ${{ inputs.package == 'standalone' && secrets.ARIGRAM_ANDROID_RELEASE_KEY_ALIAS || '' }}
@@ -245,7 +250,17 @@ jobs:
           cd artifacts
           sha256sum "$artifact" > SHA256SUMS
       - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/work/arigram-android-build-20261211'
         with:
           name: AriGram-Android-${{ inputs.package || (contains(github.event.head_commit.message, '[pilot-build]') && 'pilot-signing-input') || 'debug' }}
           path: artifacts/
           if-no-files-found: error
+      - name: Save the verified APK on the self-hosted runner
+        if: github.ref == 'refs/heads/work/arigram-android-build-20261211'
+        shell: bash
+        run: |
+          set -euo pipefail
+          destination="$(dirname "$GITHUB_WORKSPACE")/AriGram-builds/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$destination"
+          cp -a artifacts/. "$destination/"
+          printf 'APK output: %s\n' "$destination"
