@@ -531,12 +531,12 @@ index ee78268..d80ecf7 100644
      <string name="arigram_shield_image_detail">Локальное распознавание текста на PNG/JPG и поиск мошеннических скриншотов запланированы и пока не работают.</string>
      <string name="arigram_shield_file_title">Проверка APK, EXE и архивов</string>
 diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
-index 7f84f5d..bee8e2c 100644
+index aec206b..7cb4e9b 100644
 --- a/TMessagesProj/src/main/res/values/arigram.xml
 +++ b/TMessagesProj/src/main/res/values/arigram.xml
 @@ -105,7 +105,23 @@
      <string name="arigram_shield_sessions_title">Account sessions</string>
-     <string name="arigram_shield_sessions_detail">Backend controls only AriGram cabinet sessions. Telegram sessions are reviewed and revoked in Telegram's own Devices screen.</string>
+     <string name="arigram_shield_sessions_detail">Backend controls only AriGram cabinet sessions. Telegram sessions are reviewed and revoked in Telegram\'s own Devices screen.</string>
      <string name="arigram_shield_qr_title">QR decoding and destination checks</string>
 -    <string name="arigram_shield_qr_detail">Not implemented yet. AriGuard currently detects QR-login requests described in message text, not QR images.</string>
 +    <string name="arigram_shield_qr_detail">Scan with the camera or choose an image. AriShield checks the QR code on this device and shows only warnings.</string>

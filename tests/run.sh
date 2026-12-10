@@ -33,9 +33,14 @@ for language in ("values", "values-ru"):
     if missing:
         raise SystemExit(f"{language} missing AriShield strings: {sorted(missing)}")
 PY
-android_jar="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Set ANDROID_SDK_ROOT}}/platforms/android-36/android.jar"
+android_sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Set ANDROID_SDK_ROOT}}"
+android_jar="$android_sdk/platforms/android-36/android.jar"
 output=$(mktemp -d)
 trap 'rm -rf -- "$output"' EXIT
+
+for locale in values values-ru; do
+    "$android_sdk/build-tools/36.0.0/aapt2" compile "$1/TMessagesProj/src/main/res/$locale/arigram.xml" -o "$output"
+done
 
 unzip -p "$2" classes.jar > "$output/tunnel.jar"
 classpath="$output/tunnel.jar:$android_jar"

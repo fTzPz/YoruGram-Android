@@ -42,7 +42,7 @@ bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug
 
 - **AriModeration** доступна в разделе AriGram и через пункт «Проверить по правилам» в меню обычного текстового сообщения. Введите по одной фразе из правил на строку и при необходимости включите проверку приглашений Telegram. Числовые ссылки профиля t.me/+ не считаются приглашениями в чат. Текст и правила проверяются на устройстве.
 
-Для проверки кода с JDK 17 используйте `bash tests/run.sh upstream /path/to/tunnel.aar /path/to/zxing-core.jar`. Понадобятся Python 3 и Android SDK 36. Версии WireGuard и ZXing Core указаны в `TMessagesProj/build.gradle`. Тесты проверяют профили и маршруты WireGuard, анализ ссылок и сообщений AriGuard, сканирование QR в AriShield, а также правила и приглашения AriModeration.
+Для проверки кода с JDK 17 используйте `bash tests/run.sh upstream /path/to/tunnel.aar /path/to/zxing-core.jar`. Понадобятся Python 3, Android SDK 36 и Build Tools 36.0.0. Версии WireGuard и ZXing Core указаны в `TMessagesProj/build.gradle`. Тесты проверяют сборку русских и английских строк AriGram, профили и маршруты WireGuard, анализ ссылок и сообщений AriGuard, сканирование QR в AriShield, а также правила и приглашения AriModeration.
 
 После полной сборки проверьте локализацию в самом APK:
 

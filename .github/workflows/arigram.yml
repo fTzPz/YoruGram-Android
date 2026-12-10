@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager 'platforms;android-36'
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
           tunnel_version=$(sed -nE "s/.*com\.wireguard\.android:tunnel:([0-9.]+)'.*/\1/p" upstream/TMessagesProj/build.gradle)
           zxing_version=$(sed -nE "s/.*com\.google\.zxing:core:([0-9.]+)'.*/\1/p" upstream/TMessagesProj/build.gradle)
           test -n "$tunnel_version"
