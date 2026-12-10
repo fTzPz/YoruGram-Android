@@ -30,7 +30,7 @@ diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/m
 +    <string name="arigram_shield_link_title">Link structure inspection</string>
 +    <string name="arigram_shield_link_detail">Local checks detect structural warnings such as HTTP, IP addresses, IDN, URL shorteners and unusual ports. Live domain reputation is not yet checked.</string>
 +    <string name="arigram_shield_sessions_title">Account sessions</string>
-+    <string name="arigram_shield_sessions_detail">Backend controls only AriGram cabinet sessions. Telegram sessions are reviewed and revoked in Telegram's own Devices screen.</string>
++    <string name="arigram_shield_sessions_detail">Backend controls only AriGram cabinet sessions. Telegram sessions are reviewed and revoked in Telegram\'s own Devices screen.</string>
 +    <string name="arigram_shield_qr_title">QR decoding and destination checks</string>
 +    <string name="arigram_shield_qr_detail">Not implemented yet. AriGuard currently detects QR-login requests described in message text, not QR images.</string>
 +    <string name="arigram_shield_image_title">Image OCR and screenshot scam detection</string>

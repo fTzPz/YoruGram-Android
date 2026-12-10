@@ -42,7 +42,7 @@ bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug
 
 - **AriModeration** доступна в разделе AriGram и через пункт «Проверить по правилам» в меню обычного текстового сообщения. Введите по одной фразе из правил на строку и при необходимости включите проверку приглашений Telegram. Числовые ссылки профиля t.me/+ не считаются приглашениями в чат. Текст и правила проверяются на устройстве.
 
-Для проверки кода с JDK 17 используйте `bash tests/run.sh upstream <путь_к_tunnel.aar>`. Понадобятся Python 3 и Android SDK 36. Используйте `tunnel.aar` версии из `TMessagesProj/build.gradle`. Тесты проверяют профили и маршруты WireGuard, анализ ссылок и сообщений AriGuard, а также правила и приглашения AriModeration.
+Для проверки кода с JDK 17 используйте `bash tests/run.sh upstream /path/to/tunnel.aar /path/to/zxing-core.jar`. Понадобятся Python 3, Android SDK 36 и Build Tools 36.0.0. Версии WireGuard и ZXing Core указаны в `TMessagesProj/build.gradle`. Тесты проверяют сборку русских и английских строк AriGram, профили и маршруты WireGuard, анализ ссылок и сообщений AriGuard, сканирование QR в AriShield, а также правила и приглашения AriModeration.
 
 После полной сборки проверьте локализацию в самом APK:
 
@@ -84,6 +84,25 @@ GitHub Actions проверяет патч на pull request. Для ручно�
 - Не дополнять файл фиктивными данными и не отключать полезные оптимизации только ради размера. Если фактический размер выходит за границы, универсальный релиз блокируется до согласования состава. Подпись, проверка SDK, локализации, 16 KiB-выравнивания и испытания на устройствах обязательны.
 - Фактический результат компиляции и запуск на каждой архитектуре пока не подтверждены этим изменением.
 
-## AriShield / integrated release candidate
+## AriShield
 
-The release-readiness branch retains the separate AriVPN client, handshake checks, numeric profile-link handling and APK/ABI verification. This integration adds the RU/EN AriShield dashboard and shared offline message regression vectors. Source verification is not a full native build. QR image decoding, OCR and device acceptance remain pending. The existing native-build environment and its branch restrictions are unchanged.
+Откройте настройки **AriShield** и выберите сканирование камерой или проверку
+QR с изображения. Камера использует локальный декодер ZXing, а файл
+открывается через системный диалог Android. AriShield показывает категории
+предупреждений, включая подозрительные адреса, переходы для входа и приватные
+данные. Содержимое QR не отображается и не используется для открытия ссылок
+или входа. Для изображения действует предел 12 МиБ, большие изображения
+масштабируются перед распознаванием. Проверка OCR остаётся отдельной задачей.
+
+Для локальной проверки передайте JAR ZXing Core версии из
+`TMessagesProj/build.gradle`. GitHub Actions запускает те же проверки
+при каждом pull request.
+
+```bash
+bash tests/run.sh upstream /path/to/tunnel.aar /path/to/core-3.5.4.jar
+```
+
+Этот прогон проверяет распознавание PNG, в том числе повёрнутых и инвертированных
+QR, пределы размеров и категории предупреждений. Для приёмки Android установите
+нативную сборку и проверьте QR через системный выбор файла и камеру с проверкой
+разрешения, отказа, отмены и закрытия экрана во время обработки.
