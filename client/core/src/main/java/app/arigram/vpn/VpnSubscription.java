@@ -28,7 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** Immutable, allowlisted AriGram v1 manifest or a plain list of VLESS links. */
+/** Immutable, allowlisted AriGram manifest or a plain list of VLESS links. */
 public final class VpnSubscription {
     public static final int MAX_BYTES = 1_048_576;
     public static final int MAX_NODES = 512;
@@ -81,14 +81,24 @@ public final class VpnSubscription {
     public static final class Node {
         public final String id, name, country, tier, host;
         public final int port;
+        private final Map<String, Set<String>> checks;
+        private final long checksUntil;
         // Deliberately excluded from toString and UI metadata.
         final String userId, publicKey, serverName, shortId;
 
         private Node(String id, String name, String country, String tier, String host, int port,
-                     String userId, String publicKey, String serverName, String shortId) {
+                     String userId, String publicKey, String serverName, String shortId,
+                     Map<String, Set<String>> checks, long checksUntil) {
             this.id = id; this.name = name; this.country = country; this.tier = tier;
             this.host = host; this.port = port; this.userId = userId;
             this.publicKey = publicKey; this.serverName = serverName; this.shortId = shortId;
+            this.checks = checks;
+            this.checksUntil = checksUntil;
+        }
+
+        public boolean matchesChecks(String network, String scenario, long now) {
+            return (network.isEmpty() && scenario.isEmpty())
+                    || (now < checksUntil && OrbitChecks.matches(checks, network, scenario));
         }
 
         @Override public String toString() { return "VpnNode(" + id + ")"; }
@@ -123,7 +133,7 @@ public final class VpnSubscription {
             Set<String> ids = new HashSet<>();
             for (String line : text.split("\\r?\\n", -1)) {
                 if (line.trim().isEmpty()) continue;
-                Node node = vless(line.trim(), null, null, "--", "UNKNOWN");
+                Node node = vless(line.trim(), null, null, "--", "UNKNOWN", Collections.emptyMap(), 0);
                 if (!ids.add(node.id) || nodes.size() >= MAX_NODES) throw invalid();
                 nodes.add(node);
             }
@@ -164,7 +174,8 @@ public final class VpnSubscription {
 
     private static VpnSubscription manifest(String text, boolean nativeAccess) throws Exception {
         Map<String, Object> document = strictObject(text, "version", "title", "expires_at", "servers");
-        if (!Long.valueOf(1).equals(document.get("version"))) throw invalid();
+        boolean orbit = Long.valueOf(2).equals(document.get("version"));
+        if (!orbit && !Long.valueOf(1).equals(document.get("version"))) throw invalid();
         String title = label(document.get("title"), 80);
         Object expiry = document.get("expires_at");
         if (!(expiry instanceof Long) || (Long) expiry <= 0 || (Long) expiry > 253402300799L) throw invalid();
@@ -172,11 +183,13 @@ public final class VpnSubscription {
         if (!(entries instanceof List) || ((List<?>) entries).isEmpty() || ((List<?>) entries).size() > MAX_NODES) throw invalid();
         List<Node> nodes = new ArrayList<>();
         Set<String> ids = new HashSet<>();
+        Set<String> fields = nativeAccess
+                ? keys("id", "name", "country", "tier", "host", "port", "server_name", "public_key", "short_id",
+                       "transport", "uuid", "fingerprint", "flow")
+                : keys("id", "name", "country", "tier", "transport", "uri");
+        if (orbit) fields.addAll(keys("checks", "checks_until"));
         for (Object entry : (List<?>) entries) {
-            Map<String, Object> node = object(entry, nativeAccess
-                    ? keys("id", "name", "country", "tier", "host", "port", "server_name", "public_key", "short_id",
-                           "transport", "uuid", "fingerprint", "flow")
-                    : keys("id", "name", "country", "tier", "transport", "uri"));
+            Map<String, Object> node = object(entry, fields);
             String id = string(node.get("id"));
             String country = string(node.get("country"));
             String tier = string(node.get("tier"));
@@ -184,7 +197,12 @@ public final class VpnSubscription {
                     || !country.matches("[A-Z]{2}") || !(tier.equals("FREE") || tier.equals("PREMIUM"))
                     || !"vless_reality".equals(node.get("transport"))) throw invalid();
             String name = label(node.get("name"), 80);
-            nodes.add(vless(nativeAccess ? nativeLink(node, name) : string(node.get("uri")), id, name, country, tier));
+            Map<String, Set<String>> checks = orbit ? OrbitChecks.parse(node.get("checks")) : Collections.emptyMap();
+            Object deadline = orbit ? node.get("checks_until") : 0L;
+            if (!(deadline instanceof Long) || (Long) deadline < 0 || (Long) deadline > 253402300799L
+                    || (checks.isEmpty() != ((Long) deadline == 0))) throw invalid();
+            nodes.add(vless(nativeAccess ? nativeLink(node, name) : string(node.get("uri")),
+                    id, name, country, tier, checks, (Long) deadline));
         }
         return new VpnSubscription(title, (Long) expiry, nodes, nativeAccess ? null : text);
     }
@@ -240,7 +258,8 @@ public final class VpnSubscription {
         return (Map<String, Object>) value;
     }
 
-    private static Node vless(String text, String id, String expectedName, String country, String tier) throws Exception {
+    private static Node vless(String text, String id, String expectedName, String country, String tier,
+                              Map<String, Set<String>> checks, long checksUntil) throws Exception {
         if (text.length() > 4096 || text.isEmpty()) throw invalid();
         for (int i = 0; i < text.length(); i++) if (text.charAt(i) < 33 || text.charAt(i) > 126) throw invalid();
         URI uri = new URI(text);
@@ -278,7 +297,7 @@ public final class VpnSubscription {
             for (int i = 0; i < 10; i++) suffix.append(String.format(Locale.ROOT, "%02x", hash[i] & 255));
             id = "import-" + suffix;
         }
-        return new Node(id, name, country, tier, host, uri.getPort(), user, publicKey, sni, sid);
+        return new Node(id, name, country, tier, host, uri.getPort(), user, publicKey, sni, sid, checks, checksUntil);
     }
 
     static String host(String input) throws VpnInputException {
