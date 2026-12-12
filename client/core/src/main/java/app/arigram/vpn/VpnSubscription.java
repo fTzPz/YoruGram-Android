@@ -129,6 +129,7 @@ public final class VpnSubscription {
         try {
             String text = input.trim();
             if (text.startsWith("{")) return manifest(text);
+            if (!text.startsWith("vless://")) text = decodeLocalList(text);
             List<Node> nodes = new ArrayList<>();
             Set<String> ids = new HashSet<>();
             for (String line : text.split("\\r?\\n", -1)) {
@@ -144,6 +145,45 @@ public final class VpnSubscription {
         } catch (Exception e) {
             throw invalid();
         }
+    }
+
+
+    /**
+     * Decode a standard or URL-safe Base64 list without Android API-level dependencies.
+     * Only local VLESS lists are accepted: no nested encodings, JSON or remote fetching.
+     */
+    private static String decodeLocalList(String text) throws IOException {
+        String encoded = text.replace(" ", "").replace("\t", "").replace("\r", "").replace("\n", "");
+        if (encoded.isEmpty() || !encoded.matches("[A-Za-z0-9+/_-]+={0,2}")) throw invalid();
+        boolean standard = encoded.indexOf('+') >= 0 || encoded.indexOf('/') >= 0;
+        boolean urlSafe = encoded.indexOf('-') >= 0 || encoded.indexOf('_') >= 0;
+        if (standard && urlSafe) throw invalid();
+        int end = encoded.indexOf('=');
+        if (end < 0) end = encoded.length();
+        int padding = encoded.length() - end;
+        int remainder = end % 4;
+        if (remainder == 1 || (padding != 0 && (encoded.length() % 4 != 0 ||
+                (remainder == 2 ? padding != 2 : remainder == 3 ? padding != 1 : true)))) throw invalid();
+        ByteArrayOutputStream output = new ByteArrayOutputStream(end * 3 / 4);
+        int bits = 0, pending = 0;
+        for (int i = 0; i < end; i++) {
+            char ch = encoded.charAt(i);
+            int digit = ch >= 'A' && ch <= 'Z' ? ch - 'A'
+                    : ch >= 'a' && ch <= 'z' ? ch - 'a' + 26
+                    : ch >= '0' && ch <= '9' ? ch - '0' + 52
+                    : ch == '+' || ch == '-' ? 62 : 63;
+            pending = (pending << 6) | digit;
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                output.write(pending >> bits);
+                pending &= (1 << bits) - 1;
+            }
+        }
+        if (pending != 0) throw invalid();
+        String decoded = decodeUtf8(output.toByteArray()).trim();
+        if (!decoded.startsWith("vless://")) throw invalid();
+        return decoded;
     }
 
     private static VpnSubscription manifest(String text) throws Exception {
