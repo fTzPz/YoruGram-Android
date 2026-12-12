@@ -46,6 +46,21 @@ public final class VpnCoreTest {
         check(!subscription.toString().contains(USER) && !subscription.nodes.get(0).toString().contains(KEY), "safe metadata strings");
         VpnSubscription raw = VpnSubscription.parse(LINK);
         check(raw.expiresAt == 0 && !raw.isExpired(Long.MAX_VALUE), "raw expiry is unknown");
+        String base64 = java.util.Base64.getEncoder().encodeToString(LINK.getBytes(StandardCharsets.UTF_8));
+        String base64Url = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(LINK.getBytes(StandardCharsets.UTF_8));
+        String expectedId = raw.nodes.get(0).id;
+        check(VpnSubscription.parse(base64).nodes.get(0).id.equals(expectedId), "Base64 list preserves stable identity");
+        check(VpnSubscription.parse(base64Url).nodes.get(0).id.equals(expectedId), "URL-safe Base64 list");
+        check(VpnSubscription.parse(base64.substring(0, 40) + "\r\n" + base64.substring(40)).nodes.get(0).id.equals(expectedId), "wrapped Base64 list");
+        invalid("encoded managed JSON", java.util.Base64.getEncoder().encodeToString(JSON.getBytes(StandardCharsets.UTF_8)));
+        invalid("nested Base64", java.util.Base64.getEncoder().encodeToString(base64.getBytes(StandardCharsets.UTF_8)));
+        invalid("encoded insecure profile", java.util.Base64.getEncoder().encodeToString(LINK.replace("security=reality", "security=tls").getBytes(StandardCharsets.UTF_8)));
+        invalid("encoded duplicate profile", java.util.Base64.getEncoder().encodeToString((LINK + "\n" + LINK).getBytes(StandardCharsets.UTF_8)));
+        invalid("mixed alphabet", "+_AA");
+        invalid("invalid padding", "AAAA=");
+        invalid("noncanonical trailing bits", "AB==");
+        invalid("invalid Base64 UTF-8", java.util.Base64.getEncoder().encodeToString(new byte[]{(byte) 0xc0, (byte) 0xaf}));
+
         check(VpnSubscription.parse(subscription.selectedDocument("test-node")).expiresAt == subscription.expiresAt, "IPC preserves expiry");
         check(VpnSubscription.parse(raw.selectedDocument(raw.nodes.get(0).id)).nodes.get(0).id.equals(raw.nodes.get(0).id), "raw roundtrip stable selection");
         check(VpnSubscription.parse(LINK.replace("vpn.example.com", "[2001:db8::2]")).nodes.get(0).host.equals("2001:db8::2"), "IPv6 endpoint");
