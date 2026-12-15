@@ -56,8 +56,10 @@ public final class MainActivity extends Activity {
     private static final int PAGE_VPN = 0, PAGE_SUBSCRIPTIONS = 1, PAGE_PROFILE = 2, PAGE_SERVERS = 3;
     private static final String[] NETWORKS = {"", "wifi", "t2_mobile", "mts_mobile", "beeline_mobile", "megafon_mobile", "yota_mobile", "other_mobile"};
     private static final String[] NETWORK_LABELS = {"Все сети", "Wi-Fi", "t2", "МТС", "Билайн", "МегаФон", "Yota", "Другая мобильная"};
-    private static final String[] SCENARIOS = {"", "youtube", "messengers", "fast", "gaming"};
-    private static final String[] SCENARIO_LABELS = {"Все сценарии", "YouTube", "Мессенджеры", "Быстрые", "Игры"};
+    private static final String[] SCENARIOS = {"", "youtube", "messengers", "fast", "gaming", "chatgpt", "tiktok", "discord", "telegram"};
+    private static final String[] SCENARIO_LABELS = {"Все сценарии", "YouTube", "Мессенджеры", "Быстрые", "Игры", "ChatGPT", "TikTok", "Discord", "Telegram"};
+    private static final int[] SERVICE_BANNERS = {4, 1, 5, 6, 7, 8};
+    private static final int[] SERVICE_COLORS = {0xff432b76, 0xff76263e, 0xff235c56, 0xff342c49, 0xff41478e, 0xff24577b};
     private int page = PAGE_VPN;
     private int networkFilter;
     private int scenarioFilter;
@@ -416,6 +418,7 @@ public final class MainActivity extends Activity {
         }, true, false);
         button(filters, NETWORK_LABELS[networkFilter], () -> chooseServerFilter(true), true, false);
         button(filters, SCENARIO_LABELS[scenarioFilter], () -> chooseServerFilter(false), true, false);
+        renderServiceBanners(content, account, imported);
         space(content, 12);
         if (account == null && imported == null && runtime.profile == null) {
             LinearLayout empty = panel(content, false);
@@ -445,6 +448,29 @@ public final class MainActivity extends Activity {
         }
         if (account == null && imported == null && (networkFilter != 0 || scenarioFilter != 0)) {
             text(content, "Для установленного профиля пока нет результатов по выбранной категории.", 14, MUTED, false);
+        }
+    }
+
+    private void renderServiceBanners(LinearLayout parent, VpnSubscription account, VpnSubscription imported) {
+        long now = System.currentTimeMillis() / 1000;
+        text(parent, "Сервисы", 19, INK, true);
+        for (int i = 0; i < SERVICE_BANNERS.length; i++) {
+            final int scenario = SERVICE_BANNERS[i];
+            int count = 0;
+            for (VpnSubscription catalogue : new VpnSubscription[]{account, imported}) {
+                if (catalogue != null && !catalogue.isExpired(now)) for (VpnSubscription.Node node : catalogue.nodes) {
+                    if (node.matchesChecks(NETWORKS[networkFilter], SCENARIOS[scenario], now)) count++;
+                }
+            }
+            LinearLayout banner = panel(parent, false);
+            banner.setBackground(rounded(SERVICE_COLORS[i], 18));
+            text(banner, SCENARIO_LABELS[scenario], 20, Color.WHITE, true);
+            text(banner, count == 0 ? "Нет свежих проверок" : "Проверенные профили: " + count,
+                    13, 0xffeee5ff, false);
+            button(banner, scenarioFilter == scenario ? "Категория выбрана" : "Выбрать категорию", () -> {
+                scenarioFilter = scenario; accountServerPage = importedServerPage = 0; render();
+            }, true, false);
+            space(parent, 8);
         }
     }
 

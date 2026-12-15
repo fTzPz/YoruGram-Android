@@ -41,6 +41,10 @@ public final class VpnCoreTest {
         check(tested.matchesChecks("t2_mobile", "", 100), "t2 has independent connectivity result");
         check(!tested.matchesChecks("t2_mobile", "youtube", 100), "no cross-network streaming label");
         check(!tested.matchesChecks("wifi", "youtube", 200), "hide stale labels");
+        String services = orbit.replace("\"version\":2", "\"version\":3").replace("\"youtube\"", "\"youtube\",\"chatgpt\",\"discord\",\"telegram\",\"tiktok\"");
+        check(VpnSubscription.parse(services).find("test-node").matchesChecks("wifi", "chatgpt", 100), "service v3 qualification");
+        check(!VpnSubscription.parse(services).find("test-node").matchesChecks("t2_mobile", "chatgpt", 100), "service network isolation");
+        invalid("v2 extended service rejected", services.replace("\"version\":3", "\"version\":2"));
         invalid("unknown network", orbit.replace("\"wifi\"", "\"fabricated\""));
         invalid("duplicate qualification", orbit.replace("\"youtube\"", "\"youtube\",\"youtube\""));
         check(!subscription.toString().contains(USER) && !subscription.nodes.get(0).toString().contains(KEY), "safe metadata strings");

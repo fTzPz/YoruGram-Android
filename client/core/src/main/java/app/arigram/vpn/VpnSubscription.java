@@ -215,7 +215,8 @@ public final class VpnSubscription {
 
     private static VpnSubscription manifest(String text, boolean nativeAccess) throws Exception {
         Map<String, Object> document = strictObject(text, "version", "title", "expires_at", "servers");
-        boolean orbit = Long.valueOf(2).equals(document.get("version"));
+        boolean services = Long.valueOf(3).equals(document.get("version"));
+        boolean orbit = services || Long.valueOf(2).equals(document.get("version"));
         if (!orbit && !Long.valueOf(1).equals(document.get("version"))) throw invalid();
         String title = label(document.get("title"), 80);
         Object expiry = document.get("expires_at");
@@ -238,7 +239,7 @@ public final class VpnSubscription {
                     || !country.matches("[A-Z]{2}") || !(tier.equals("FREE") || tier.equals("PREMIUM"))
                     || !"vless_reality".equals(node.get("transport"))) throw invalid();
             String name = label(node.get("name"), 80);
-            Map<String, Set<String>> checks = orbit ? OrbitChecks.parse(node.get("checks")) : Collections.emptyMap();
+            Map<String, Set<String>> checks = orbit ? OrbitChecks.parse(node.get("checks"), services) : Collections.emptyMap();
             Object deadline = orbit ? node.get("checks_until") : 0L;
             if (!(deadline instanceof Long) || (Long) deadline < 0 || (Long) deadline > 253402300799L
                     || (checks.isEmpty() != ((Long) deadline == 0))) throw invalid();
