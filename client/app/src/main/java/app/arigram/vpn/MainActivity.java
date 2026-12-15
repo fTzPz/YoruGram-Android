@@ -343,7 +343,7 @@ public final class MainActivity extends Activity {
         space(content, 18);
         LinearLayout managed = panel(content, false);
         text(managed, "Подписка", 19, INK, true);
-        text(managed, "Импортируй ссылку AriGram, JSON или совместимый VLESS-профиль. Пока хранится одна импортированная подписка.", 13, MUTED, false);
+        text(managed, "Импортируй ссылку AriGram, внешний HTTPS-список, JSON или VLESS/Base64. Хранится одна импортированная подписка.", 13, MUTED, false);
         space(managed, 12);
         boolean canManage = !locked() && !runtime.subscriptionBusy();
         button(managed, runtime.subscriptions.subscription() == null && runtime.subscriptions.source() == null ? "Добавить подписку" : "Заменить подписку", this::chooseImport, canManage, false);
@@ -741,7 +741,7 @@ public final class MainActivity extends Activity {
         EditText input = new EditText(this); input.setSaveEnabled(false); input.setSingleLine(false);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setTransformationMethod(PasswordTransformationMethod.getInstance());
-        input.setHint("https://… или vless://…");
+        input.setHint("HTTPS, VLESS или Base64");
         if (Build.VERSION.SDK_INT >= 26) input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         form.addView(input, new LinearLayout.LayoutParams(-1, -2));
         TextView sourceLabel = text(form, "VPN включается кнопкой «Подключить».", 13, 0xff5e536d, false);
@@ -754,7 +754,11 @@ public final class MainActivity extends Activity {
                 if (value.length() > 0 && value.length() <= 2048) {
                     try {
                         hint = "Подписка будет загружена с " + VpnSubscriptionSource.parse(value.toString()).origin;
-                    } catch (VpnInputException ignored) {}
+                    } catch (VpnInputException ignored) {
+                        try {
+                            hint = "Разовый внешний импорт с " + VpnExternalSubscription.parse(value.toString()).origin;
+                        } catch (VpnInputException unavailable) {}
+                    }
                 }
                 sourceLabel.setText(hint);
             }
@@ -779,7 +783,18 @@ public final class MainActivity extends Activity {
                     VpnSubscriptionSource source = VpnSubscriptionSource.parse(valueText);
                     dialog.dismiss();
                     beginSubscriptionImport(source::fetch, source);
-                } catch (VpnInputException e) { toast(error(e.code.name())); }
+                } catch (VpnInputException e) {
+                    try {
+                        VpnExternalSubscription external = VpnExternalSubscription.parse(valueText);
+                        dialog.dismiss();
+                        new AlertDialog.Builder(this).setTitle("Внешняя подписка")
+                                .setMessage("Разово загрузить список с " + external.origin
+                                        + "? Сохраняются только проверенные VLESS-профили. Ссылка не сохраняется; сроки, права доступа и принадлежность узлов AriVPN не подтверждены.")
+                                .setNegativeButton("Отмена", null)
+                                .setPositiveButton("Загрузить", (confirm, which) -> beginSubscriptionImport(external::fetch, null))
+                                .show();
+                    } catch (VpnInputException invalid) { toast(error(invalid.code.name())); }
+                }
             } else {
                 dialog.dismiss();
                 beginSubscriptionImport(() -> VpnSubscription.parse(valueText), null);

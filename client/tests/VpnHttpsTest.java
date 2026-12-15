@@ -59,6 +59,21 @@ public final class VpnHttpsTest {
                 exchange.getResponseBody().write(bytes);
             } catch (java.io.IOException ignored) { } finally { exchange.close(); }
         });
+        server.createContext("/external-fixture", exchange -> {
+            int current = mode.get();
+            int status = current == 1 ? 302 : current == 2 ? 403 : 200;
+            String link = "vless://de305d54-75b4-431b-adb2-eb6b9e546014@vpn.example.com:443?type=tcp&security=reality"
+                    + "&pbk=hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo&sni=www.example.com&sid=deadbeef&fp=chrome"
+                    + "&flow=xtls-rprx-vision&encryption=none#Test";
+            String body = current == 4 ? "x".repeat(VpnSubscription.MAX_BYTES + 1)
+                    : current == 5 ? document() : java.util.Base64.getEncoder().encodeToString(link.getBytes(StandardCharsets.UTF_8));
+            if (status == 302) exchange.getResponseHeaders().add("Location", "https://subscription.arigram.test/redirect-target");
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            try {
+                exchange.sendResponseHeaders(status, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            } catch (java.io.IOException ignored) {} finally { exchange.close(); }
+        });
         server.start();
         try {
             HttpsURLConnection.setDefaultSSLSocketFactory(tls.getSocketFactory());
@@ -70,6 +85,27 @@ public final class VpnHttpsTest {
             mode.set(3); reject(source, VpnInputException.Code.NODES_PENDING);
             mode.set(4); reject(source, VpnInputException.Code.INPUT_TOO_LARGE);
             mode.set(5); reject(source, VpnInputException.Code.INVALID_INPUT);
+            mode.set(0);
+            VpnExternalSubscription external = VpnExternalSubscription.parse("https://subscription.arigram.test/external-fixture?token=fixture-only");
+            VpnSubscription local = external.fetch(connectionFactory);
+            if (local.nodes.size() != 1 || local.expiresAt != 0 || external.toString().contains("fixture-only"))
+                throw new AssertionError("external import metadata"); checks++;
+            for (int bad : new int[]{1, 2, 4, 5}) {
+                mode.set(bad);
+                try { external.fetch(connectionFactory); throw new AssertionError("external rejection expected"); }
+                catch (VpnInputException e) {
+                    if (e.getCause() != null || e.code == VpnInputException.Code.SUBSCRIPTION_UNAVAILABLE)
+                        throw new AssertionError("external failure cannot revoke managed access");
+                    checks++;
+                }
+            }
+            if (redirects.get() != 0) throw new AssertionError("external redirect followed");
+            for (String invalid : new String[]{URL, "http://subscription.arigram.test/external-fixture",
+                    "https://127.0.0.1/external-fixture", "https://subscription.arigram.test:443/external-fixture",
+                    "https://user@subscription.arigram.test/external-fixture", "https://subscription.arigram.test/external-fixture#fragment"}) {
+                try { VpnExternalSubscription.parse(invalid); throw new AssertionError("external source allowed"); }
+                catch (VpnInputException expected) { checks++; }
+            }
             mode.set(0);
             reject(VpnSubscriptionSource.parse(URL.replace("subscription.arigram.test", "wrong.arigram.test")), VpnInputException.Code.FETCH_FAILED);
             HttpsURLConnection.setDefaultSSLSocketFactory(original);
