@@ -64,6 +64,8 @@ public final class MainActivity extends Activity {
     private static final int SERVER_PAGE_SIZE = 40;
     private int accountServerPage, importedServerPage;
     private String serverQuery = "";
+    private String countryFilter = "";
+    private boolean favoritesOnly;
     private boolean renderedExpired;
     private final Runnable renderListener = this::render;
     private final Runnable tick = new Runnable() {
@@ -192,7 +194,7 @@ public final class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         content.addView(header, new LinearLayout.LayoutParams(-1, -2));
-        TextView heading = text(header, "AriVPN", 32, INK, true);
+        TextView heading = text(header, "AriVPN · Orbit", 28, INK, true);
         heading.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         Button gear = new Button(this);
         gear.setText("⚙"); gear.setTextColor(INK); gear.setTextSize(21);
@@ -285,10 +287,17 @@ public final class MainActivity extends Activity {
         LinearLayout subscriptionCard = panel(content, false);
         text(subscriptionCard, current == null ? "Подписка AriVPN" : current.title, 17, INK, true);
         if (current != null) {
+            text(subscriptionCard, current.nodes.size() + " профилей · " + (useAccount ? "Аккаунт AriGram" : "Импорт"), 13, MUTED, false);
             text(subscriptionCard, current.expiresAt == 0 ? "Срок ссылки не указан" : renderedExpired
                     ? "Срок ссылки истёк" : "VPN-ссылка действует до " + date(current.expiresAt), 13, MUTED, false);
         }
         boolean canManage = !locked() && !runtime.subscriptionBusy();
+        VpnSubscriptionSource dashboardSource = runtime.subscriptions.source();
+        if (useAccount && runtime.account.catalog != null) {
+            button(subscriptionCard, "Обновить серверы аккаунта", runtime.account::refresh, !locked() && !runtime.account.busy, false);
+        } else if (dashboardSource != null) {
+            button(subscriptionCard, "Обновить серверы", () -> runtime.importSubscription(dashboardSource::fetch, dashboardSource), canManage, false);
+        }
         space(content, 12);
         if (current != null) renderServerList("Список серверов", current, selected, useAccount, 4, "", "");
         button(content, "Все серверы и категории", () -> switchPage(PAGE_SERVERS), true, false);
@@ -394,7 +403,12 @@ public final class MainActivity extends Activity {
         VpnSubscription imported = runtime.subscriptions.subscription();
         VpnSubscription account = runtime.account.catalog;
         LinearLayout filters = panel(content, false);
-        text(filters, "Подключение и сценарий", 17, INK, true);
+        text(filters, "Каталог серверов", 17, INK, true);
+        button(filters, countryFilter.isEmpty() ? "Все страны" : "Страна: " + countryFilter,
+                this::chooseCountryFilter, true, false);
+        button(filters, favoritesOnly ? "Избранное аккаунта · включено" : "Показать избранное аккаунта", () -> {
+            favoritesOnly = !favoritesOnly; accountServerPage = importedServerPage = 0; render();
+        }, true, false);
         button(filters, serverQuery.isEmpty() ? "Поиск по названию сервера" : "Поиск: " + serverQuery,
                 this::chooseServerSearch, true, false);
         if (!serverQuery.isEmpty()) button(filters, "Сбросить поиск", () -> {
@@ -420,7 +434,7 @@ public final class MainActivity extends Activity {
                     SERVER_PAGE_SIZE, NETWORKS[networkFilter], SCENARIOS[scenarioFilter]);
             space(content, 14);
         }
-        if (runtime.profile != null && networkFilter == 0 && scenarioFilter == 0) {
+        if (runtime.profile != null && networkFilter == 0 && scenarioFilter == 0 && countryFilter.isEmpty() && !favoritesOnly) {
             LinearLayout wireGuard = panel(content, false);
             text(wireGuard, "Свой профиль WireGuard", 16, INK, true);
             button(wireGuard, "Использовать WireGuard", () -> {
@@ -432,6 +446,23 @@ public final class MainActivity extends Activity {
         if (account == null && imported == null && (networkFilter != 0 || scenarioFilter != 0)) {
             text(content, "Для установленного профиля пока нет результатов по выбранной категории.", 14, MUTED, false);
         }
+    }
+
+    private void chooseCountryFilter() {
+        java.util.TreeSet<String> countries = new java.util.TreeSet<>();
+        for (VpnSubscription catalogue : new VpnSubscription[]{runtime.account.catalog, runtime.subscriptions.subscription()}) {
+            if (catalogue != null) for (VpnSubscription.Node node : catalogue.nodes) {
+                if (!node.country.equals("--")) countries.add(node.country);
+            }
+        }
+        List<String> codes = new ArrayList<>();
+        codes.add(""); codes.addAll(countries);
+        String[] labels = codes.toArray(new String[0]); labels[0] = "Все страны";
+        new AlertDialog.Builder(this).setTitle("Страна сервера")
+                .setSingleChoiceItems(labels, Math.max(0, codes.indexOf(countryFilter)), (dialog, index) -> {
+                    countryFilter = codes.get(index); accountServerPage = importedServerPage = 0;
+                    dialog.dismiss(); render();
+                }).setNegativeButton("Отмена", null).show();
     }
 
     private void chooseServerSearch() {
@@ -471,6 +502,8 @@ public final class MainActivity extends Activity {
         List<VpnSubscription.Node> matches = new ArrayList<>();
         for (VpnSubscription.Node node : subscription.nodes) {
             if (!node.matchesChecks(network, scenario, now)) continue;
+            if (paged && !countryFilter.isEmpty() && !countryFilter.equals(node.country)) continue;
+            if (paged && favoritesOnly && (!account || !cloud.favorite(node.id))) continue;
             if (!query.isEmpty() && !node.name.toLowerCase(Locale.ROOT).contains(query)
                     && !node.country.toLowerCase(Locale.ROOT).contains(query)) continue;
             matches.add(node);
