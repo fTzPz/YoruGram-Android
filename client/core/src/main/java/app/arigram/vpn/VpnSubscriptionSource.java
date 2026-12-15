@@ -27,7 +27,7 @@ public final class VpnSubscriptionSource {
                     || uri.getPort() != -1 || uri.getRawFragment() != null
                     || !uri.getRawPath().matches("/v1/vpn/sub/[A-Za-z0-9_-]{43}")
                     || !(uri.getRawQuery() == null || uri.getRawQuery().equals("format=arigram")
-                         || uri.getRawQuery().equals("format=vless"))) throw VpnSubscription.invalid();
+                         || uri.getRawQuery().equals("format=vless") || uri.getRawQuery().equals("format=plain"))) throw VpnSubscription.invalid();
             String host = VpnSubscription.host(uri.getHost());
             // Service origins use public DNS names, matching the backend HTTPS-origin contract.
             if (host.indexOf(':') >= 0 || host.matches("[0-9.]+")) throw VpnSubscription.invalid();

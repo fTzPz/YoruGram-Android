@@ -120,6 +120,7 @@ public final class VpnCoreTest {
 
         String url = "https://account.example.com/v1/vpn/sub/" + "a".repeat(43);
         VpnSubscriptionSource source = VpnSubscriptionSource.parse(url + "?format=vless");
+        check(VpnSubscriptionSource.parse(url + "?format=plain").addressForEncryptedStorage().equals(url + "?format=arigram"), "plain link normalizes to managed JSON");
         check(source.origin.equals("https://account.example.com") && !source.toString().contains("a".repeat(43)), "redacted source");
         for (String bad : new String[]{url.replace("https:", "http:"), url + "#fragment", url + "?format=arigram&format=vless",
                 url.replace("account.example.com", "user@account.example.com"), url.replace("account.example.com", "127.0.0.1"),
