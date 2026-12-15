@@ -32,6 +32,7 @@ import java.util.Set;
 public final class VpnSubscription {
     public static final int MAX_BYTES = 1_048_576;
     public static final int MAX_NODES = 512;
+    public static final int MAX_LOCAL_NODES = 1024;
     private static final String DNS = "(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
     private static final Set<String> URI_KEYS = keys("type", "security", "pbk", "sni", "sid", "fp", "flow", "encryption");
     public final String title;
@@ -135,7 +136,7 @@ public final class VpnSubscription {
             for (String line : text.split("\\r?\\n", -1)) {
                 if (line.trim().isEmpty()) continue;
                 Node node = vless(line.trim(), null, null, "--", "UNKNOWN", Collections.emptyMap(), 0);
-                if (!ids.add(node.id) || nodes.size() >= MAX_NODES) throw invalid();
+                if (!ids.add(node.id) || nodes.size() >= MAX_LOCAL_NODES) throw invalid();
                 nodes.add(node);
             }
             if (nodes.isEmpty()) throw invalid();

@@ -32,6 +32,7 @@ import java.text.DateFormat;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeMap;
 import java.util.HashSet;
 import android.content.pm.ResolveInfo;
@@ -60,6 +61,9 @@ public final class MainActivity extends Activity {
     private int page = PAGE_VPN;
     private int networkFilter;
     private int scenarioFilter;
+    private static final int SERVER_PAGE_SIZE = 40;
+    private int accountServerPage, importedServerPage;
+    private String serverQuery = "";
     private boolean renderedExpired;
     private final Runnable renderListener = this::render;
     private final Runnable tick = new Runnable() {
@@ -391,6 +395,11 @@ public final class MainActivity extends Activity {
         VpnSubscription account = runtime.account.catalog;
         LinearLayout filters = panel(content, false);
         text(filters, "Подключение и сценарий", 17, INK, true);
+        button(filters, serverQuery.isEmpty() ? "Поиск по названию сервера" : "Поиск: " + serverQuery,
+                this::chooseServerSearch, true, false);
+        if (!serverQuery.isEmpty()) button(filters, "Сбросить поиск", () -> {
+            serverQuery = ""; accountServerPage = importedServerPage = 0; render();
+        }, true, false);
         button(filters, NETWORK_LABELS[networkFilter], () -> chooseServerFilter(true), true, false);
         button(filters, SCENARIO_LABELS[scenarioFilter], () -> chooseServerFilter(false), true, false);
         space(content, 12);
@@ -403,12 +412,12 @@ public final class MainActivity extends Activity {
         }
         if (account != null) {
             renderServerList("Аккаунт AriGram", account, runtime.account.selected(), true,
-                    VpnSubscription.MAX_NODES, NETWORKS[networkFilter], SCENARIOS[scenarioFilter]);
+                    SERVER_PAGE_SIZE, NETWORKS[networkFilter], SCENARIOS[scenarioFilter]);
             space(content, 14);
         }
         if (imported != null) {
             renderServerList("Импортированная подписка", imported, runtime.subscriptions.selected(), false,
-                    VpnSubscription.MAX_NODES, NETWORKS[networkFilter], SCENARIOS[scenarioFilter]);
+                    SERVER_PAGE_SIZE, NETWORKS[networkFilter], SCENARIOS[scenarioFilter]);
             space(content, 14);
         }
         if (runtime.profile != null && networkFilter == 0 && scenarioFilter == 0) {
@@ -425,11 +434,27 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void chooseServerSearch() {
+        EditText search = new EditText(this);
+        search.setSingleLine(true); search.setSaveEnabled(false);
+        search.setHint("Название или код страны");
+        search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+        search.setText(serverQuery);
+        new AlertDialog.Builder(this).setTitle("Поиск сервера").setView(search)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Найти", (dialog, which) -> {
+                    serverQuery = search.getText().toString().trim();
+                    accountServerPage = importedServerPage = 0;
+                    render();
+                }).show();
+    }
+
     private void chooseServerFilter(boolean network) {
         new AlertDialog.Builder(this).setTitle(network ? "Сеть для проверки" : "Сценарий")
                 .setSingleChoiceItems(network ? NETWORK_LABELS : SCENARIO_LABELS,
                         network ? networkFilter : scenarioFilter, (dialog, index) -> {
                             if (network) networkFilter = index; else scenarioFilter = index;
+                            accountServerPage = importedServerPage = 0;
                             dialog.dismiss();
                             render();
                         }).setNegativeButton("Отмена", null).show();
@@ -440,12 +465,27 @@ public final class MainActivity extends Activity {
         LinearLayout list = panel(content, false);
         text(list, title, 17, INK, true);
         boolean enabled = !locked() && (account ? !runtime.account.busy : !runtime.subscriptionBusy());
-        int shown = 0;
         long now = System.currentTimeMillis() / 1000;
+        boolean paged = page == PAGE_SERVERS;
+        String query = paged ? serverQuery.toLowerCase(Locale.ROOT) : "";
+        List<VpnSubscription.Node> matches = new ArrayList<>();
         for (VpnSubscription.Node node : subscription.nodes) {
             if (!node.matchesChecks(network, scenario, now)) continue;
-            if (shown == limit) break;
-            shown++;
+            if (!query.isEmpty() && !node.name.toLowerCase(Locale.ROOT).contains(query)
+                    && !node.country.toLowerCase(Locale.ROOT).contains(query)) continue;
+            matches.add(node);
+        }
+        int lastPage = Math.max(0, (matches.size() - 1) / limit);
+        int currentPage = paged ? Math.min(lastPage, account ? accountServerPage : importedServerPage) : 0;
+        if (paged) {
+            if (account) accountServerPage = currentPage; else importedServerPage = currentPage;
+        }
+        int first = currentPage * limit;
+        int end = Math.min(matches.size(), first + limit);
+        if (paged && !matches.isEmpty())
+            text(list, (first + 1) + "–" + end + " из " + matches.size(), 13, MUTED, false);
+        for (int index = first; index < end; index++) {
+            VpnSubscription.Node node = matches.get(index);
             boolean selected = useReality && useAccount == account && chosen != null && node.id.equals(chosen.id);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
@@ -472,7 +512,16 @@ public final class MainActivity extends Activity {
             row.setEnabled(enabled);
             row.setFocusable(enabled);
         }
-        if (shown == 0) text(list, "Нет узлов со свежей проверкой в этой категории.", 13, MUTED, false);
+        if (matches.isEmpty()) text(list, query.isEmpty() ? "Нет узлов со свежей проверкой в этой категории."
+                : "По этому запросу нет серверов.", 13, MUTED, false);
+        if (paged && currentPage > 0) button(list, "Предыдущая страница", () -> {
+            if (account) accountServerPage--; else importedServerPage--;
+            scroll.scrollTo(0, 0); render();
+        }, true, false);
+        if (paged && currentPage < lastPage) button(list, "Следующая страница", () -> {
+            if (account) accountServerPage++; else importedServerPage++;
+            scroll.scrollTo(0, 0); render();
+        }, true, false);
     }
 
     private void renderProfile() {

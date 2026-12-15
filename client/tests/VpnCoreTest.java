@@ -94,7 +94,15 @@ public final class VpnCoreTest {
         invalid("path", LINK.replace(":443?", ":443/path?"));
         invalid("odd short id", LINK.replace("deadbeef", "abc"));
         invalid("IP SNI", LINK.replace("sni=www.example.com", "sni=1.1.1.1"));
-        invalid("too many profiles", (LINK + "\n").repeat(513));
+        StringBuilder largeList = new StringBuilder();
+        for (int i = 0; i < VpnSubscription.MAX_LOCAL_NODES; i++) {
+            largeList.append(LINK.replace("vpn.example.com", "node" + i + ".example.com")).append('\n');
+        }
+        VpnSubscription large = VpnSubscription.parse(largeList.toString());
+        check(large.nodes.size() == VpnSubscription.MAX_LOCAL_NODES, "bounded large local catalogue");
+        check(VpnSubscription.parse(java.util.Base64.getEncoder().encodeToString(largeList.toString().getBytes(StandardCharsets.UTF_8))).nodes.size()
+                == VpnSubscription.MAX_LOCAL_NODES, "bounded large Base64 catalogue");
+        invalid("too many distinct local profiles", largeList + LINK);
         invalid("oversize", "x".repeat(VpnSubscription.MAX_BYTES + 1));
         reject("invalid UTF-8 stream", () -> VpnSubscription.read(new ByteArrayInputStream(new byte[]{(byte) 0xc0, (byte) 0xaf})));
         VpnSubscription expired = VpnSubscription.parse(JSON.replace("4000000000", "1"));
