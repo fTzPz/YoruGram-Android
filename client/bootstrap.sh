@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-mkdir -p "$root/.deps"
 umask 077
+[[ ! -L "$root/.deps" ]] || { echo "Refusing a linked dependency directory." >&2; exit 2; }
+mkdir -p "$root/.deps"
 archive="$root/.deps/libxray-android-v26.11.9.zip"
 if [[ ! -f "$root/.deps/libXray.aar" ]]; then
     curl --fail --location --silent --show-error --max-time 300 \
@@ -20,10 +21,24 @@ if hashlib.sha256(aar.read_bytes()).hexdigest()!='4ddb0608ffee6e642ab9cda056c37d
     raise SystemExit('Official libXray AAR checksum mismatch')
 print('Official libXray v26.11.9 AAR verified.')
 PY
-if [[ ! -f "$root/.deps/debug.keystore" ]]; then
-    "${JAVA_HOME:+$JAVA_HOME/bin/}java" sun.security.tools.keytool.Main -genkeypair \
-        -keystore "$root/.deps/debug.keystore" -storepass android -keypass android \
+key="${ARIVPN_DEBUG_KEYSTORE:-$root/.deps/debug.keystore}"
+if [[ "$key" != /* || -L "$key" ]]; then
+    echo "Use an absolute path to a private regular debug keystore." >&2; exit 2
+fi
+if [[ ! -e "$key" ]]; then
+    # Stage in a private directory and never replace an existing signing key.
+    parent=$(dirname -- "$key")
+    mkdir -p -- "$parent"
+    temp=$(mktemp -d -- "$parent/.ari-key.XXXXXXXX")
+    trap 'rm -rf -- "$temp"' EXIT
+    "${JAVA_HOME:+$JAVA_HOME/bin/}keytool" -genkeypair \
+        -keystore "$temp/debug.keystore" -storepass android -keypass android \
         -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 \
         -dname 'CN=AriVPN Local Debug' >/dev/null 2>&1
+    chmod 600 "$temp/debug.keystore"
+    ln -T -- "$temp/debug.keystore" "$key"
 fi
+[[ -f "$key" && -O "$key" && "$(stat -c %a -- "$key")" =~ ^[46]00$ ]] || {
+    echo 'Expected a private owner-only keystore. Check ownership and mode 600.' >&2; exit 2;
+}
 echo 'Local debug signing key is ready; it is not a release key.'

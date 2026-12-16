@@ -198,10 +198,10 @@ index 54ab55b..4d42c6e 100644
          cell.setText(getString(title) + "\n" + getString(status) + "\n" + getString(detail));
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java
 new file mode 100644
-index 0000000..3b182ab
+index 0000000..59a3d8b
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,159 @@
 +package org.telegram.ui;
 +
 +import com.google.zxing.BinaryBitmap;
@@ -256,7 +256,8 @@ index 0000000..3b182ab
 +        String text = value.trim();
 +        String lower = text.toLowerCase(Locale.ROOT);
 +        boolean privateData = lower.startsWith("wifi:") || lower.startsWith("mecard:")
-+                || lower.startsWith("begin:vcard") || lower.startsWith("begin:vevent");
++                || lower.startsWith("begin:vcard") || lower.startsWith("begin:vevent")
++                || lower.startsWith("begin:vcalendar") || lower.startsWith("dpp:");
 +        boolean uri = SCHEME.matcher(text).find() || text.startsWith("//");
 +        if (value.codePoints().anyMatch(code -> isUnexpectedControl(code, uri && !privateData))) {
 +            return new Result(Kind.INVALID);
@@ -289,7 +290,8 @@ index 0000000..3b182ab
 +                return new Result(Kind.UNSAFE_SCHEME);
 +            case "http":
 +            case "https":
-+                if (parsed.getRawAuthority() == null) {
++                if (parsed.getRawAuthority() == null || parsed.getPath() == null
++                        || parsed.getPath().codePoints().anyMatch(code -> isUnexpectedControl(code, true))) {
 +                    return new Result(Kind.INVALID);
 +                }
 +                EnumSet<AriGuardLink.Warning> warnings = AriGuardLink.inspect(address).warnings;
@@ -340,16 +342,23 @@ index 0000000..3b182ab
 +                || pixels == null || pixels.length != width * height) {
 +            return new Result(Kind.UNREADABLE);
 +        }
-+        LuminanceSource source = new RGBLuminanceSource(width, height, pixels);
-+        for (LuminanceSource candidate : new LuminanceSource[]{source, source.invert()}) {
++        com.google.zxing.Result decoded = decode(new RGBLuminanceSource(width, height, pixels), true);
++        return decoded == null ? new Result(Kind.NO_QR) : inspect(decoded.getText());
++    }
++
++    /** Keep camera frames on the fast path. File analysis can use the more expensive search. */
++    static com.google.zxing.Result decode(LuminanceSource source, boolean tryHarder) {
++        QRCodeReader reader = new QRCodeReader();
++        for (int pass = 0; pass < 2; pass++) {
++            LuminanceSource candidate = pass == 0 ? source : source.invert();
 +            try {
-+                return inspect(new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(candidate)),
-+                        Collections.singletonMap(DecodeHintType.TRY_HARDER, Boolean.TRUE)).getText());
++                return reader.decode(new BinaryBitmap(new HybridBinarizer(candidate)),
++                        tryHarder ? Collections.singletonMap(DecodeHintType.TRY_HARDER, Boolean.TRUE) : null);
 +            } catch (ReaderException ignored) {
-+                // Try the other contrast polarity; decoder errors do not reach the UI.
++                // Retry a light-on-dark QR. Never include the raw payload in an error.
 +            }
 +        }
-+        return new Result(Kind.NO_QR);
++        return null;
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQrImage.java b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQrImage.java
@@ -430,18 +439,10 @@ index 0000000..760da2a
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/CameraScanActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/CameraScanActivity.java
-index b713977..f470b13 100644
+index b713977..85eae9e 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/CameraScanActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/CameraScanActivity.java
-@@ -63,6 +63,7 @@ import com.google.zxing.RGBLuminanceSource;
- import com.google.zxing.Result;
- import com.google.zxing.ResultPoint;
- import com.google.zxing.common.GlobalHistogramBinarizer;
-+import com.google.zxing.common.HybridBinarizer;
- import com.google.zxing.qrcode.QRCodeReader;
- 
- import org.telegram.messenger.AndroidUtilities;
-@@ -160,6 +161,7 @@ public class CameraScanActivity extends BaseFragment {
+@@ -160,6 +160,7 @@ public class CameraScanActivity extends BaseFragment {
      public static final int TYPE_QR = 1;
      public static final int TYPE_QR_LOGIN = 2;
      public static final int TYPE_QR_WEB_BOT = 3;
@@ -449,7 +450,7 @@ index b713977..f470b13 100644
  
      public interface CameraScanActivityDelegate {
          default void didFindMrzInfo(MrzRecognizer.Result result) {
-@@ -257,7 +259,9 @@ public class CameraScanActivity extends BaseFragment {
+@@ -257,7 +258,9 @@ public class CameraScanActivity extends BaseFragment {
          if (isQr()) {
              Utilities.globalQueue.postRunnable(() -> {
                  qrReader = new QRCodeReader();
@@ -460,7 +461,7 @@ index b713977..f470b13 100644
              });
          }
  
-@@ -372,7 +376,7 @@ public class CameraScanActivity extends BaseFragment {
+@@ -372,7 +375,7 @@ public class CameraScanActivity extends BaseFragment {
                          cameraView.layout(0, 0, cameraView.getMeasuredWidth(), cameraView.getMeasuredHeight());
                      }
                      int size = (int) (Math.min(width, height) / 1.5f);
@@ -469,7 +470,7 @@ index b713977..f470b13 100644
                          y = (height - size) / 2 - titleTextView.getMeasuredHeight() - dp(30);
                      } else {
                          y = (height - size) / 2 - titleTextView.getMeasuredHeight() - dp(64);
-@@ -630,7 +634,10 @@ public class CameraScanActivity extends BaseFragment {
+@@ -630,7 +633,10 @@ public class CameraScanActivity extends BaseFragment {
              if (needGalleryButton) {
                  //titleTextView.setText(LocaleController.getString(R.string.WalletScanCode));
              } else {
@@ -481,13 +482,14 @@ index b713977..f470b13 100644
                      titleTextView.setText(LocaleController.getString(R.string.AuthAnotherClientScan));
                  } else {
                      String text = LocaleController.getString(R.string.AuthAnotherClientInfo5);
-@@ -1354,7 +1361,8 @@ public class CameraScanActivity extends BaseFragment {
+@@ -1354,7 +1360,9 @@ public class CameraScanActivity extends BaseFragment {
                      height = size.getHeight();
                  }
  
 -                Result result = qrReader.decode(new BinaryBitmap(new GlobalHistogramBinarizer(source)));
-+                Result result = qrReader.decode(new BinaryBitmap(currentType == TYPE_QR_ARISHIELD
-+                        ? new HybridBinarizer(source) : new GlobalHistogramBinarizer(source)));
++                Result result = currentType == TYPE_QR_ARISHIELD
++                        ? AriShieldQr.decode(source, false)
++                        : qrReader.decode(new BinaryBitmap(new GlobalHistogramBinarizer(source)));
                  if (result == null) {
                      onNoQrFound();
                      return null;

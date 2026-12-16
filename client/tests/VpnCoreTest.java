@@ -45,6 +45,22 @@ public final class VpnCoreTest {
         check(VpnSubscription.parse(services).find("test-node").matchesChecks("wifi", "chatgpt", 100), "service v3 qualification");
         check(!VpnSubscription.parse(services).find("test-node").matchesChecks("t2_mobile", "chatgpt", 100), "service network isolation");
         invalid("v2 extended service rejected", services.replace("\"version\":3", "\"version\":2"));
+        String games = services.replace("\"version\":3", "\"version\":4")
+                .replace("\"youtube\"", "\"minecraft\",\"youtube\"")
+                .replace("\"access\"", "\"access\",\"microsoft\"");
+        VpnSubscription.Node qualified = VpnSubscription.parse(games).find("test-node");
+        check(VpnSubscription.parse(games).nextChange(199) == 200, "refresh at the service deadline");
+        check(VpnSubscription.parse(games).nextChange(200) == 4000000000L, "ignore stale checks");
+        check(VpnSubscription.parse(games).nextChange(4000000000L) == Long.MAX_VALUE, "expired catalog does not redraw continuously");
+        check(qualified.matchesChecks("wifi", "minecraft", 199), "Minecraft Wi-Fi");
+        check(!qualified.matchesChecks("wifi", "microsoft", 100), "Minecraft does not prove sign-in");
+        check(qualified.matchesChecks("t2_mobile", "microsoft", 100), "Microsoft sign-in on t2");
+        check(!qualified.matchesChecks("t2_mobile", "minecraft", 100), "network isolation");
+        check(!qualified.matchesChecks("", "minecraft", 200), "hide expired game checks");
+        check(!qualified.matchesChecks("", "gaming", 100), "no implied generic gaming mark");
+        invalid("v3 rejects game extensions", games.replace("\"version\":4", "\"version\":3"));
+        invalid("v4 rejects unknown games", games.replace("minecraft", "minecraft2"));
+        invalid("v4 rejects future version", games.replace("\"version\":4", "\"version\":5"));
         invalid("unknown network", orbit.replace("\"wifi\"", "\"fabricated\""));
         invalid("duplicate qualification", orbit.replace("\"youtube\"", "\"youtube\",\"youtube\""));
         check(!subscription.toString().contains(USER) && !subscription.nodes.get(0).toString().contains(KEY), "safe metadata strings");

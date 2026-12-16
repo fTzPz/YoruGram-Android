@@ -2,6 +2,7 @@ package org.telegram.ui;
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
+import com.google.zxing.PlanarYUVLuminanceSource;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 
@@ -27,6 +28,18 @@ final class AriShieldQrTest {
         expect(AriShieldQr.Kind.ONE_TIME_SECRET, "otpauth-migration://offline?data=synthetic");
         expect(AriShieldQr.Kind.PRIVATE_DATA, "WIFI:S:Example;P:synthetic;;");
         expect(AriShieldQr.Kind.PRIVATE_DATA, "BEGIN:VCARD\r\nFN:Example\r\nEND:VCARD");
+        expect(AriShieldQr.Kind.PRIVATE_DATA, "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR");
+        expect(AriShieldQr.Kind.PRIVATE_DATA, "dpp:K:sample;;");
+        expect(AriShieldQr.Kind.INVALID, "https://example.org/a%0d%0ab");
+        expect(AriShieldQr.Kind.INVALID, "https://example.org/%E2%80%8Blogin");
+        expect(AriShieldQr.Kind.INVALID, "https://example.org/%00a");
+        expect(AriShieldQr.Kind.AUTHENTICATION, "https://example.org/sso%2Flogin");
+        expect(AriShieldQr.Kind.LINK, "https://example.org/hello%20world");
+        checkCamera(false);
+        checkCamera(true);
+        PlanarYUVLuminanceSource blankFrame =
+                new PlanarYUVLuminanceSource(new byte[64 * 64], 64, 64, 0, 0, 64, 64, false);
+        require(AriShieldQr.decode(blankFrame, false) == null, "empty camera frame");
         expect(AriShieldQr.Kind.UNSAFE_SCHEME, "javascript:void(0)");
         expect(AriShieldQr.Kind.UNSAFE_SCHEME, "content://example/private");
         expect(AriShieldQr.Kind.INVALID, "https://");
@@ -83,6 +96,22 @@ final class AriShieldQrTest {
         AriShieldQr.Result result = AriShieldQr.inspectPixels(size, size,
                 png.getRGB(0, 0, size, size, null, 0, size));
         require(result.kind == kind, "decoded QR class " + kind + " (got " + result.kind + ")");
+    }
+
+    private static void checkCamera(boolean inverted) throws Exception {
+        int size = 280, stride = size + 16;
+        byte[] frame = new byte[stride * stride];
+        BitMatrix code = new QRCodeWriter().encode("https://example.org/login", BarcodeFormat.QR_CODE, size, size);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                frame[(y + 8) * stride + x + 8] = (byte) ((code.get(x, y) != inverted) ? 0 : 255);
+            }
+        }
+        PlanarYUVLuminanceSource cropped =
+                new PlanarYUVLuminanceSource(frame, stride, stride, 8, 8, size, size, false);
+        com.google.zxing.Result decoded = AriShieldQr.decode(cropped, false);
+        require(decoded != null, "cropped camera frame, inverted=" + inverted);
+        expect(AriShieldQr.Kind.AUTHENTICATION, decoded.getText());
     }
 
     private static void require(boolean passed, String check) {

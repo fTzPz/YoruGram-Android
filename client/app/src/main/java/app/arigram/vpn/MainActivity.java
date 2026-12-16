@@ -56,10 +56,10 @@ public final class MainActivity extends Activity {
     private static final int PAGE_VPN = 0, PAGE_SUBSCRIPTIONS = 1, PAGE_PROFILE = 2, PAGE_SERVERS = 3;
     private static final String[] NETWORKS = {"", "wifi", "t2_mobile", "mts_mobile", "beeline_mobile", "megafon_mobile", "yota_mobile", "other_mobile"};
     private static final String[] NETWORK_LABELS = {"Все сети", "Wi-Fi", "t2", "МТС", "Билайн", "МегаФон", "Yota", "Другая мобильная"};
-    private static final String[] SCENARIOS = {"", "youtube", "messengers", "fast", "gaming", "chatgpt", "tiktok", "discord", "telegram"};
-    private static final String[] SCENARIO_LABELS = {"Все сценарии", "YouTube", "Мессенджеры", "Быстрые", "Игры", "ChatGPT", "TikTok", "Discord", "Telegram"};
-    private static final int[] SERVICE_BANNERS = {4, 1, 5, 6, 7, 8};
-    private static final int[] SERVICE_COLORS = {0xff432b76, 0xff76263e, 0xff235c56, 0xff342c49, 0xff41478e, 0xff24577b};
+    private static final String[] SCENARIOS = {"", "youtube", "messengers", "fast", "gaming", "chatgpt", "tiktok", "discord", "telegram", "minecraft", "microsoft", "access"};
+    private static final String[] SCENARIO_LABELS = {"Все сценарии", "YouTube", "Мессенджеры", "Быстрые", "Игры", "ChatGPT", "TikTok", "Discord", "Telegram", "Minecraft", "Microsoft Account", "Обычный интернет"};
+    private static final int[] SERVICE_BANNERS = {9, 10, 4, 1, 5, 6, 7, 8, 11};
+    private static final int[] SERVICE_COLORS = {0xff432b76, 0xff76263e, 0xff235c56, 0xff342c49, 0xff41478e, 0xff24577b, 0xff225641, 0xff214f81, 0xff344454};
     private int page = PAGE_VPN;
     private int networkFilter;
     private int scenarioFilter;
@@ -69,13 +69,14 @@ public final class MainActivity extends Activity {
     private String countryFilter = "";
     private boolean favoritesOnly;
     private boolean renderedExpired;
+    private long nextCatalogChange = Long.MAX_VALUE;
     private final Runnable renderListener = this::render;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             runtime.refreshStats();
             VpnSubscription subscription = useAccount ? runtime.account.catalog : runtime.subscriptions.subscription();
             boolean expired = subscription != null && subscription.isExpired(System.currentTimeMillis() / 1000);
-            if (expired != renderedExpired) render();
+            if (expired != renderedExpired || (page == PAGE_SERVERS && System.currentTimeMillis() / 1000 >= nextCatalogChange)) render();
             runtime.ui.postDelayed(this, 3000);
         }
     };
@@ -453,13 +454,16 @@ public final class MainActivity extends Activity {
 
     private void renderServiceBanners(LinearLayout parent, VpnSubscription account, VpnSubscription imported) {
         long now = System.currentTimeMillis() / 1000;
+        nextCatalogChange = Math.min(account == null ? Long.MAX_VALUE : account.nextChange(now),
+                imported == null ? Long.MAX_VALUE : imported.nextChange(now));
         text(parent, "Сервисы", 19, INK, true);
         for (int i = 0; i < SERVICE_BANNERS.length; i++) {
             final int scenario = SERVICE_BANNERS[i];
             int count = 0;
             for (VpnSubscription catalogue : new VpnSubscription[]{account, imported}) {
                 if (catalogue != null && !catalogue.isExpired(now)) for (VpnSubscription.Node node : catalogue.nodes) {
-                    if (node.matchesChecks(NETWORKS[networkFilter], SCENARIOS[scenario], now)) count++;
+                    if (matchesServerFilter(node, catalogue == account)
+                            && node.matchesChecks(NETWORKS[networkFilter], SCENARIOS[scenario], now)) count++;
                 }
             }
             LinearLayout banner = panel(parent, false);
@@ -472,6 +476,14 @@ public final class MainActivity extends Activity {
             }, true, false);
             space(parent, 8);
         }
+    }
+
+    private boolean matchesServerFilter(VpnSubscription.Node node, boolean account) {
+        if (!countryFilter.isEmpty() && !countryFilter.equals(node.country)) return false;
+        if (favoritesOnly && (!account || !cloud.favorite(node.id))) return false;
+        String query = serverQuery.toLowerCase(Locale.ROOT);
+        return query.isEmpty() || node.name.toLowerCase(Locale.ROOT).contains(query)
+                || node.country.toLowerCase(Locale.ROOT).contains(query);
     }
 
     private void chooseCountryFilter() {
@@ -528,10 +540,7 @@ public final class MainActivity extends Activity {
         List<VpnSubscription.Node> matches = new ArrayList<>();
         for (VpnSubscription.Node node : subscription.nodes) {
             if (!node.matchesChecks(network, scenario, now)) continue;
-            if (paged && !countryFilter.isEmpty() && !countryFilter.equals(node.country)) continue;
-            if (paged && favoritesOnly && (!account || !cloud.favorite(node.id))) continue;
-            if (!query.isEmpty() && !node.name.toLowerCase(Locale.ROOT).contains(query)
-                    && !node.country.toLowerCase(Locale.ROOT).contains(query)) continue;
+            if (subscription.isExpired(now) || (paged && !matchesServerFilter(node, account))) continue;
             matches.add(node);
         }
         int lastPage = Math.max(0, (matches.size() - 1) / limit);
@@ -562,6 +571,14 @@ public final class MainActivity extends Activity {
                     + (node.tier.equals("UNKNOWN") ? "" : " · " + node.tier), 12, MUTED, false);
             row.setSelected(selected);
             row.setOnClickListener(view -> {
+                long clicked = System.currentTimeMillis() / 1000;
+                VpnSubscription latest = account ? runtime.account.catalog : runtime.subscriptions.subscription();
+                if (latest != subscription || latest.isExpired(clicked) || locked()
+                        || !node.matchesChecks(network, scenario, clicked)
+                        || (paged && !matchesServerFilter(node, account))) {
+                    render();
+                    return;
+                }
                 useReality = true;
                 useAccount = account;
                 if (account) runtime.account.select(node.id);

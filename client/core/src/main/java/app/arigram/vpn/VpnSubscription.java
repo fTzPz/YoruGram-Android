@@ -79,6 +79,16 @@ public final class VpnSubscription {
         } catch (Exception e) { throw invalid(); }
     }
 
+    /** First boundary at which the catalogue or a service qualification can change. */
+    long nextChange(long now) {
+        if (isExpired(now)) return Long.MAX_VALUE;
+        long deadline = expiresAt > now ? expiresAt : Long.MAX_VALUE;
+        for (Node node : nodes) {
+            if (node.checksUntil > now) deadline = Math.min(deadline, node.checksUntil);
+        }
+        return deadline;
+    }
+
     public static final class Node {
         public final String id, name, country, tier, host;
         public final int port;
@@ -215,7 +225,8 @@ public final class VpnSubscription {
 
     private static VpnSubscription manifest(String text, boolean nativeAccess) throws Exception {
         Map<String, Object> document = strictObject(text, "version", "title", "expires_at", "servers");
-        boolean services = Long.valueOf(3).equals(document.get("version"));
+        boolean games = Long.valueOf(4).equals(document.get("version"));
+        boolean services = games || Long.valueOf(3).equals(document.get("version"));
         boolean orbit = services || Long.valueOf(2).equals(document.get("version"));
         if (!orbit && !Long.valueOf(1).equals(document.get("version"))) throw invalid();
         String title = label(document.get("title"), 80);
@@ -239,7 +250,7 @@ public final class VpnSubscription {
                     || !country.matches("[A-Z]{2}") || !(tier.equals("FREE") || tier.equals("PREMIUM"))
                     || !"vless_reality".equals(node.get("transport"))) throw invalid();
             String name = label(node.get("name"), 80);
-            Map<String, Set<String>> checks = orbit ? OrbitChecks.parse(node.get("checks"), services) : Collections.emptyMap();
+            Map<String, Set<String>> checks = orbit ? OrbitChecks.parse(node.get("checks"), services, games) : Collections.emptyMap();
             Object deadline = orbit ? node.get("checks_until") : 0L;
             if (!(deadline instanceof Long) || (Long) deadline < 0 || (Long) deadline > 253402300799L
                     || (checks.isEmpty() != ((Long) deadline == 0))) throw invalid();
