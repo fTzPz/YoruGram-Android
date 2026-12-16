@@ -1,0 +1,12 @@
+--- a/core/src/renderer.cpp
++++ b/core/src/renderer.cpp
+@@ -5161,7 +5161,8 @@
+         t.button = button;
+         t.finger = !mouse;
+         t.target = widget_id_at(x, y, &t.target_rect);
+-        touches_[pointer] = t;
++        // Do not default-construct Touch with uninitialized coordinates.
++        touches_.insert_or_assign(pointer, t);
+         bool selecting = false;
+         if (primary) {
+             press_id_ = t.target;

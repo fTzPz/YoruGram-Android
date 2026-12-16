@@ -43,4 +43,8 @@ git -C "$destination" apply "$root/patches/abi-selection.patch"
 git -C "$destination" diff --check
 if [[ "${2:-}" == "--submodules" ]]; then
     git -C "$destination" submodule update --init --recursive --depth=1
+    widget="$destination/TMessagesProj/jni/twidget/twidget"
+    git -C "$widget" apply --check "$root/patches/twidget-touch.patch"
+    git -C "$widget" apply "$root/patches/twidget-touch.patch"
+    git -C "$widget" diff --check
 fi
