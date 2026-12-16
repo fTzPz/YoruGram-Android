@@ -1,0 +1,55 @@
+--- a/TMessagesProj/build.gradle
++++ b/TMessagesProj/build.gradle
+@@ -129,6 +129,13 @@
+     throw new GradleException("ARIGRAM_SERVICE_ORIGIN must be an HTTPS origin without a path or port.")
+ }
+ 
++def ariLegacyArm64 = providers.environmentVariable("ARIGRAM_ANDROID_ARM64_ONLY").orNull == "1"
++def ariAbi = providers.environmentVariable("ARIGRAM_ANDROID_ABI").orNull ?: (ariLegacyArm64 ? "arm64-v8a" : "universal")
++if (!(ariAbi in ["universal", "arm64-v8a", "armeabi-v7a", "x86", "x86_64"]) ||
++        (ariLegacyArm64 && ariAbi != "arm64-v8a")) {
++    throw new GradleException("Invalid or conflicting AriGram ABI selection")
++}
++
+ android {
+     compileSdkVersion 36
+     buildToolsVersion '36.0.0'
+@@ -160,9 +167,9 @@
+     }
+ 
+     defaultConfig {
+-        if (providers.environmentVariable("ARIGRAM_ANDROID_ARM64_ONLY").orNull == "1") {
++        if (ariAbi != "universal") {
+             ndk {
+-                abiFilters "arm64-v8a"
++                abiFilters ariAbi
+             }
+         }
+         buildConfigField "int", "ARIGRAM_API_ID", arigramApiId
+--- a/TMessagesProj_AppStandalone/build.gradle
++++ b/TMessagesProj_AppStandalone/build.gradle
+@@ -21,6 +21,13 @@
+     implementation 'androidx.core:core:1.16.0'
+     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+     implementation files('../TMessagesProj/libs/libgsaverification-client.aar')
++}
++
++def ariLegacyArm64 = providers.environmentVariable("ARIGRAM_ANDROID_ARM64_ONLY").orNull == "1"
++def ariAbi = providers.environmentVariable("ARIGRAM_ANDROID_ABI").orNull ?: (ariLegacyArm64 ? "arm64-v8a" : "universal")
++if (!(ariAbi in ["universal", "arm64-v8a", "armeabi-v7a", "x86", "x86_64"]) ||
++        (ariLegacyArm64 && ariAbi != "arm64-v8a")) {
++    throw new GradleException("Invalid or conflicting AriGram ABI selection")
+ }
+ 
+ android {
+@@ -110,8 +117,8 @@
+     productFlavors {
+         afat {
+             ndk {
+-                if (providers.environmentVariable("ARIGRAM_ANDROID_ARM64_ONLY").orNull == "1") {
+-                    abiFilters "arm64-v8a"
++                if (ariAbi != "universal") {
++                    abiFilters ariAbi
+                 } else {
+                     abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+                 }

@@ -126,10 +126,10 @@ def main():
             if ("Lapp/arigram/vpn/" + name + ";").encode() not in dex:
                 raise ValueError("Required application class absent from DEX")
         if package_info[1] == "app.arigram.vpn.lab":
-            for marker in (b"minecraft", b"microsoft", b"application/vnd.arivpn.orbit.games+json",
+            for marker in (b"streaming", b"application/vnd.arivpn.orbit.streaming+json", b"minecraft", b"microsoft", b"application/vnd.arivpn.orbit.games+json",
                            args.expected_certificate.encode()):
                 if marker not in dex:
-                    raise ValueError("Orbit v4 or signer metadata missing in DEX")
+                    raise ValueError("Orbit v5 or signer metadata missing in DEX")
         if b"Lapp/arigram/vpn/NativeVpnAccountTest;" in dex:
             raise ValueError("JVM fixture packaged into APK")
     report = {

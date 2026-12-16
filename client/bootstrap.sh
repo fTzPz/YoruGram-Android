@@ -21,6 +21,7 @@ if hashlib.sha256(aar.read_bytes()).hexdigest()!='4ddb0608ffee6e642ab9cda056c37d
     raise SystemExit('Official libXray AAR checksum mismatch')
 print('Official libXray v26.11.9 AAR verified.')
 PY
+if [[ "${1:-}" == "--dependencies-only" ]]; then exit 0; fi
 key="${ARIVPN_DEBUG_KEYSTORE:-$root/.deps/debug.keystore}"
 if [[ "$key" != /* || -L "$key" ]]; then
     echo "Use an absolute path to a private regular debug keystore." >&2; exit 2

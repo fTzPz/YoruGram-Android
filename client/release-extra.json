@@ -1,0 +1,164 @@
+[
+  {
+    "path": "com/android/tools/play-sdk-proto/31.10.1/play-sdk-proto-31.10.1.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/play-sdk-proto/31.10.1/play-sdk-proto-31.10.1.jar",
+    "sha256": "c6fc15a5c203064cfd2c8a176fdeac72ae0a2d743ec47a2e66a0238d8d870b6b",
+    "bytes": 186631
+  },
+  {
+    "path": "com/android/tools/play-sdk-proto/31.10.1/play-sdk-proto-31.10.1.pom",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/play-sdk-proto/31.10.1/play-sdk-proto-31.10.1.pom",
+    "sha256": "319fb61f9eac0df7e4b23e42f868015b43165cca7f2e6ef95fcb875fe711be15",
+    "bytes": 1129
+  },
+  {
+    "path": "com/android/tools/external/com-intellij/intellij-core/31.10.1/intellij-core-31.10.1.pom",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/external/com-intellij/intellij-core/31.10.1/intellij-core-31.10.1.pom",
+    "sha256": "0aa49b2c31e9ca0ba7505ca6ebb0765f9a12b486fc723b493a2244d8a64cd637",
+    "bytes": 919
+  },
+  {
+    "path": "com/android/tools/external/com-intellij/intellij-core/31.10.1/intellij-core-31.10.1.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/external/com-intellij/intellij-core/31.10.1/intellij-core-31.10.1.jar",
+    "sha256": "8362004b686681cdc2b022ee1c86d2582c95c2f7a988b21ee5facc4a979312ca",
+    "bytes": 37605586
+  },
+  {
+    "path": "com/android/tools/external/com-intellij/kotlin-compiler/31.10.1/kotlin-compiler-31.10.1.pom",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/external/com-intellij/kotlin-compiler/31.10.1/kotlin-compiler-31.10.1.pom",
+    "sha256": "a1e3177db13d23a39c9717a8baac7182d1fb3b826a056aae78cdd0e0bb9a46bd",
+    "bytes": 920
+  },
+  {
+    "path": "com/android/tools/external/com-intellij/kotlin-compiler/31.10.1/kotlin-compiler-31.10.1.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/external/com-intellij/kotlin-compiler/31.10.1/kotlin-compiler-31.10.1.jar",
+    "sha256": "c4f8507055c02c367dbeefee4faf1e6b3148a5b543643ed1f22b228439bcbf1e",
+    "bytes": 50106045
+  },
+  {
+    "path": "com/android/tools/external/org-jetbrains/uast/31.10.1/uast-31.10.1.pom",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/external/org-jetbrains/uast/31.10.1/uast-31.10.1.pom",
+    "sha256": "d2d02208d758dfc5d27c71b1b5a7392584311493832ccfd46a38495900b36c31",
+    "bytes": 896
+  },
+  {
+    "path": "com/android/tools/external/org-jetbrains/uast/31.10.1/uast-31.10.1.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/external/org-jetbrains/uast/31.10.1/uast-31.10.1.jar",
+    "sha256": "aecca3539be9f07233e23b2cf52168d1145953a684c2290111a22e628d30e01f",
+    "bytes": 1883328
+  },
+  {
+    "path": "com/android/tools/lint/lint/31.10.1/lint-31.10.1.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint/31.10.1/lint-31.10.1.jar",
+    "sha256": "17f891db6b9d045027093729336bfca342a81ce723eb3a7e3fee2fbb575c08e1",
+    "bytes": 977247
+  },
+  {
+    "path": "com/android/tools/lint/lint/31.10.1/lint-31.10.1.pom",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint/31.10.1/lint-31.10.1.pom",
+    "sha256": "12fb0573580af874eaf4b780bcafb3354ab37db7a4b918884854b269ffb892c6",
+    "bytes": 4030
+  },
+  {
+    "path": "com/android/tools/lint/lint-api/31.10.1/lint-api-31.10.1.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-api/31.10.1/lint-api-31.10.1.jar",
+    "sha256": "6fee4bfdfd3cf049190eb2102d991d623f5d0c9e21e4bb54449ac518c7525487",
+    "bytes": 1490300
+  },
+  {
+    "path": "com/android/tools/lint/lint-api/31.10.1/lint-api-31.10.1.pom",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-api/31.10.1/lint-api-31.10.1.pom",
+    "sha256": "8738e16c08bd01f063ac6a5f6c06bf21a39a24f222a19930565b2eb82308e1cb",
+    "bytes": 4248
+  },
+  {
+    "path": "com/android/tools/lint/lint-checks/31.10.1/lint-checks-31.10.1.pom",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-checks/31.10.1/lint-checks-31.10.1.pom",
+    "sha256": "4a7aea01a538eaeb37dd49c8f705992453cf67dd74eb3818d86213b97788560a",
+    "bytes": 3719
+  },
+  {
+    "path": "com/android/tools/lint/lint-checks/31.10.1/lint-checks-31.10.1.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-checks/31.10.1/lint-checks-31.10.1.jar",
+    "sha256": "f423113bbcb49449786b6fb821f3769e751c0964dc7e8680accd88c3a1efc102",
+    "bytes": 6475988
+  },
+  {
+    "path": "com/android/tools/lint/lint-gradle/31.10.1/lint-gradle-31.10.1.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-gradle/31.10.1/lint-gradle-31.10.1.jar",
+    "sha256": "a42b6a41c436d90ca31a13d67afba1157b157efc892a7496f67432bf8a831cbd",
+    "bytes": 67273
+  },
+  {
+    "path": "com/android/tools/lint/lint-gradle/31.10.1/lint-gradle-31.10.1.pom",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-gradle/31.10.1/lint-gradle-31.10.1.pom",
+    "sha256": "748913c21ecdf8881ea923569677395e35421b93d85f92eaba651f4608fcf06e",
+    "bytes": 2283
+  },
+  {
+    "path": "com/google/errorprone/error_prone_annotations/2.28.0/error_prone_annotations-2.28.0.jar",
+    "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.28.0/error_prone_annotations-2.28.0.jar",
+    "sha256": "f3fc8a3a0a4020706a373b00e7f57c2512dd26d1f83d28c7d38768f8682b231e",
+    "bytes": 19370
+  },
+  {
+    "path": "com/google/errorprone/error_prone_annotations/2.28.0/error_prone_annotations-2.28.0.pom",
+    "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.28.0/error_prone_annotations-2.28.0.pom",
+    "sha256": "0ce909f13a568148476e5ee200f380f98c75ba08971aaf15db295eb77598ef3a",
+    "bytes": 4252
+  },
+  {
+    "path": "com/google/errorprone/error_prone_parent/2.28.0/error_prone_parent-2.28.0.pom",
+    "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_parent/2.28.0/error_prone_parent-2.28.0.pom",
+    "sha256": "accefdbb5416cef5fcd2ddc37db4f1fcb34a2193cc1a55dfe5970a131b3e7683",
+    "bytes": 13124
+  },
+  {
+    "path": "commons-codec/commons-codec/1.10/commons-codec-1.10.pom",
+    "url": "https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.10/commons-codec-1.10.pom",
+    "sha256": "bdb8db7012d112a6e3ea8fdb7c510b300d99eff0819d27dddba9c43397ea4cfb",
+    "bytes": 11609
+  },
+  {
+    "path": "commons-codec/commons-codec/1.10/commons-codec-1.10.jar",
+    "url": "https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.10/commons-codec-1.10.jar",
+    "sha256": "4241dfa94e711d435f29a4604a3e2de5c4aa3c165e23bd066be6fc1fc4309569",
+    "bytes": 284184
+  },
+  {
+    "path": "org/apache/apache/15/apache-15.pom",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/apache/15/apache-15.pom",
+    "sha256": "36c2f2f979ac67b450c0cb480e4e9baf6b40f3a681f22ba9692287d1139ad494",
+    "bytes": 15236
+  },
+  {
+    "path": "org/apache/commons/commons-parent/35/commons-parent-35.pom",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-parent/35/commons-parent-35.pom",
+    "sha256": "7098a1ab8336ecd4c9dc21cbbcac869f82c66f64b8ac4f7988d41b4fcb44e49a",
+    "bytes": 57772
+  },
+  {
+    "path": "org/apache/httpcomponents/httpclient/4.5.6/httpclient-4.5.6.jar",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.6/httpclient-4.5.6.jar",
+    "sha256": "c03f813195e7a80e3608d0ddd8da80b21696a4c92a6a2298865bf149071551c7",
+    "bytes": 767140
+  },
+  {
+    "path": "org/apache/httpcomponents/httpclient/4.5.6/httpclient-4.5.6.pom",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.6/httpclient-4.5.6.pom",
+    "sha256": "7efc1241e73e7fbb268bfd33242d11ebd3ca07061d7d85f2962dc32a0f0b8855",
+    "bytes": 6639
+  },
+  {
+    "path": "org/codehaus/groovy/groovy/3.0.22/groovy-3.0.22.pom",
+    "url": "https://repo.maven.apache.org/maven2/org/codehaus/groovy/groovy/3.0.22/groovy-3.0.22.pom",
+    "sha256": "51b731e5cff121efd6d320f4a801cd616869c5bed4e9c0e353b29060b1d2355f",
+    "bytes": 23680
+  },
+  {
+    "path": "org/codehaus/groovy/groovy/3.0.22/groovy-3.0.22.jar",
+    "url": "https://repo.maven.apache.org/maven2/org/codehaus/groovy/groovy/3.0.22/groovy-3.0.22.jar",
+    "sha256": "c92c92c4b9b183f9981ba7399f36592e5e3ad6f4cdac7101b5a22cc17998d13f",
+    "bytes": 8053888
+  }
+]

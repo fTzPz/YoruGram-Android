@@ -54,12 +54,12 @@ public final class MainActivity extends Activity {
     private LinearLayout navigation;
     private boolean useReality = true, useAccount, awaitingPermission, permissionForReality, permissionForAccount;
     private static final int PAGE_VPN = 0, PAGE_SUBSCRIPTIONS = 1, PAGE_PROFILE = 2, PAGE_SERVERS = 3;
-    private static final String[] NETWORKS = {"", "wifi", "t2_mobile", "mts_mobile", "beeline_mobile", "megafon_mobile", "yota_mobile", "other_mobile"};
-    private static final String[] NETWORK_LABELS = {"Все сети", "Wi-Fi", "t2", "МТС", "Билайн", "МегаФон", "Yota", "Другая мобильная"};
-    private static final String[] SCENARIOS = {"", "youtube", "messengers", "fast", "gaming", "chatgpt", "tiktok", "discord", "telegram", "minecraft", "microsoft", "access"};
-    private static final String[] SCENARIO_LABELS = {"Все сценарии", "YouTube", "Мессенджеры", "Быстрые", "Игры", "ChatGPT", "TikTok", "Discord", "Telegram", "Minecraft", "Microsoft Account", "Обычный интернет"};
-    private static final int[] SERVICE_BANNERS = {9, 10, 4, 1, 5, 6, 7, 8, 11};
-    private static final int[] SERVICE_COLORS = {0xff432b76, 0xff76263e, 0xff235c56, 0xff342c49, 0xff41478e, 0xff24577b, 0xff225641, 0xff214f81, 0xff344454};
+    private static final String[] NETWORKS = {"", "wifi", "t2_mobile", "mts_mobile", "beeline_mobile", "megafon_mobile", "yota_mobile", "other_mobile", "mobile"};
+    private static final String[] NETWORK_LABELS = {"Все сети", "Wi-Fi", "t2", "МТС", "Билайн", "МегаФон", "Yota", "Другая мобильная", "Любая мобильная"};
+    private static final String[] SCENARIOS = {"", "youtube", "messengers", "fast", "gaming", "chatgpt", "tiktok", "discord", "telegram", "minecraft", "microsoft", "access", "streaming"};
+    private static final String[] SCENARIO_LABELS = {"Все сценарии", "YouTube", "Мессенджеры", "Быстрые", "Игры", "ChatGPT", "TikTok", "Discord", "Telegram", "Minecraft", "Microsoft Account", "Обычный интернет", "Стриминг"};
+    private static final int[] SERVICE_BANNERS = {9, 10, 4, 1, 5, 6, 7, 8, 11, 12, 3};
+    private static final int[] SERVICE_COLORS = {0xff432b76, 0xff76263e, 0xff235c56, 0xff342c49, 0xff41478e, 0xff24577b, 0xff225641, 0xff214f81, 0xff344454, 0xff753363, 0xff116363};
     private int page = PAGE_VPN;
     private int networkFilter;
     private int scenarioFilter;

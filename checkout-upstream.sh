@@ -38,6 +38,8 @@ git -C "$destination" apply --check "$root/patches/arishield-qr.patch"
 git -C "$destination" apply "$root/patches/arishield-qr.patch"
 git -C "$destination" apply --check "$root/patches/native-debug-symbols.patch"
 git -C "$destination" apply "$root/patches/native-debug-symbols.patch"
+git -C "$destination" apply --check "$root/patches/abi-selection.patch"
+git -C "$destination" apply "$root/patches/abi-selection.patch"
 git -C "$destination" diff --check
 if [[ "${2:-}" == "--submodules" ]]; then
     git -C "$destination" submodule update --init --recursive --depth=1

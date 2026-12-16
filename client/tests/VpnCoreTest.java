@@ -60,7 +60,14 @@ public final class VpnCoreTest {
         check(!qualified.matchesChecks("", "gaming", 100), "no implied generic gaming mark");
         invalid("v3 rejects game extensions", games.replace("\"version\":4", "\"version\":3"));
         invalid("v4 rejects unknown games", games.replace("minecraft", "minecraft2"));
-        invalid("v4 rejects future version", games.replace("\"version\":4", "\"version\":5"));
+        invalid("future version", games.replace("\"version\":4", "\"version\":6"));
+        String video = games.replace("youtube", "streaming");
+        invalid("streaming needs v5", video);
+        VpnSubscription.Node streaming = VpnSubscription.parse(video.replace("\"version\":4", "\"version\":5")).find("test-node");
+        check(streaming.matchesChecks("wifi", "streaming", 100), "independent v5 streaming");
+        check(!streaming.matchesChecks("mobile", "streaming", 100), "Wi-Fi is not cellular");
+        check(streaming.matchesChecks("mobile", "microsoft", 100), "mobile result");
+        check(!streaming.matchesChecks("mobile", "microsoft", 200), "expired mobile result");
         invalid("unknown network", orbit.replace("\"wifi\"", "\"fabricated\""));
         invalid("duplicate qualification", orbit.replace("\"youtube\"", "\"youtube\",\"youtube\""));
         check(!subscription.toString().contains(USER) && !subscription.nodes.get(0).toString().contains(KEY), "safe metadata strings");
