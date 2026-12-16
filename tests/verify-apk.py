@@ -54,6 +54,43 @@ def apk_info(aapt, apk, variant):
     }
 
 
+def verify_elf_load_segments(library, size, elf_class, name):
+    """Reject truncated program tables and LOAD segments incompatible with the ABI page size."""
+    header_size, ph_size = (64, 56) if elf_class == 2 else (52, 32)
+    minimum = 16384 if elf_class == 2 else 4096
+    library.seek(0)
+    header = library.read(header_size)
+    if len(header) != header_size:
+        raise ValueError(f"Truncated ELF header for {name}")
+    if elf_class == 2:
+        phoff = struct.unpack_from("<Q", header, 32)[0]
+        ehsize, phentsize, phnum = struct.unpack_from("<HHH", header, 52)
+    else:
+        phoff = struct.unpack_from("<I", header, 28)[0]
+        ehsize, phentsize, phnum = struct.unpack_from("<HHH", header, 40)
+    if (ehsize != header_size or phentsize != ph_size or not 1 <= phnum <= 1024
+            or phoff < header_size or phoff + phnum * ph_size > size):
+        raise ValueError(f"Invalid ELF program table for {name}")
+    library.seek(phoff)
+    loaded = 0
+    for _ in range(phnum):
+        raw = library.read(ph_size)
+        if len(raw) != ph_size:
+            raise ValueError(f"Truncated ELF program table for {name}")
+        if elf_class == 2:
+            kind, _, offset, vaddr, _, filesz, memsz, align = struct.unpack("<IIQQQQQQ", raw)
+        else:
+            kind, offset, vaddr, _, filesz, memsz, _, align = struct.unpack("<IIIIIIII", raw)
+        if kind != 1:  # PT_LOAD
+            continue
+        loaded += 1
+        if (align < minimum or align & (align - 1) or offset % align != vaddr % align
+                or filesz > memsz or offset > size or filesz > size - offset):
+            raise ValueError(f"Invalid ELF LOAD segment alignment or bounds for {name}; need {minimum} bytes")
+    if not loaded:
+        raise ValueError(f"Missing ELF LOAD segment for {name}")
+
+
 def verify_native_libraries(apk, variant):
     native_abis = {
         "arm64-v8a": (2, 183),
@@ -82,10 +119,11 @@ def verify_native_libraries(apk, variant):
             for entry in entries.values():
                 with archive.open(entry) as library:
                     header = library.read(20)
-                if (len(header) < 20 or header[:4] != b"\x7fELF"
-                        or header[4] != expected_class or header[5] != 1
-                        or struct.unpack_from("<HH", header, 16) != (3, expected_machine)):
-                    raise ValueError(f"Invalid ELF architecture or type for {entry.filename}")
+                    if (len(header) < 20 or header[:4] != b"\x7fELF"
+                            or header[4] != expected_class or header[5] != 1
+                            or struct.unpack_from("<HH", header, 16) != (3, expected_machine)):
+                        raise ValueError(f"Invalid ELF architecture or type for {entry.filename}")
+                    verify_elf_load_segments(library, entry.file_size, expected_class, entry.filename)
     return sorted(libraries)
 
 
@@ -156,6 +194,7 @@ def main():
         "checks": {
             "signature_verified": True,
             "zip_alignment_16k": True,
+            "elf_load_alignment": {"64_bit": 16384, "32_bit": 4096},
             "localizations": localizations,
             "device_runtime_tested": False,
         },
