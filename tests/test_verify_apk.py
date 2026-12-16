@@ -20,9 +20,21 @@ ELF_HEADERS = {
 REQUIRED_LIBRARIES = ('libtmessages.49.so', 'libtwidget.so', 'libwg-go.so')
 
 
-def elf_header(abi, object_type=3):
+def elf_header(abi, object_type=3, align=None, offset=0, vaddr=0, kind=1):
     elf_class, machine = ELF_HEADERS[abi]
-    return struct.pack('<4sBBB9xHH', b'\x7fELF', elf_class, 1, 1, object_type, machine)
+    align = align if align is not None else (16384 if elf_class == 2 else 4096)
+    header_size, ph_size = (64, 56) if elf_class == 2 else (52, 32)
+    header = bytearray(header_size)
+    struct.pack_into('<4sBBB9xHH', header, 0, b'\x7fELF', elf_class, 1, 1, object_type, machine)
+    if elf_class == 2:
+        struct.pack_into('<Q', header, 32, header_size)
+        struct.pack_into('<HHH', header, 52, header_size, ph_size, 1)
+        ph = struct.pack('<IIQQQQQQ', kind, 5, offset, vaddr, 0, 0, 0, align)
+    else:
+        struct.pack_into('<I', header, 28, header_size)
+        struct.pack_into('<HHH', header, 40, header_size, ph_size, 1)
+        ph = struct.pack('<IIIIIIII', kind, offset, vaddr, 0, 0, 0, 5, align)
+    return bytes(header) + ph
 
 
 def native_entries(abis):
@@ -70,6 +82,21 @@ class VerifyNativeLibrariesTest(unittest.TestCase):
             with self.subTest(header=header):
                 self.write_entries({**entries, path: header})
                 with self.assertRaisesRegex(ValueError, f'Invalid ELF architecture or type for {path}'):
+                    verify_native_libraries(self.apk, 'debug')
+
+    def test_rejects_bad_elf_load_segments(self):
+        entries = native_entries(ELF_HEADERS)
+        for abi, fixture in (
+                ('arm64-v8a', elf_header('arm64-v8a', align=4096)),
+                ('x86_64', elf_header('x86_64', align=24576)),
+                ('arm64-v8a', elf_header('arm64-v8a', vaddr=1)),
+                ('armeabi-v7a', elf_header('armeabi-v7a', align=1024)),
+                ('x86', elf_header('x86', kind=4)),
+                ('x86_64', elf_header('x86_64')[:-1]),
+                ('x86_64', elf_header('x86_64', offset=16384))):
+            with self.subTest(abi=abi, fixture=fixture):
+                self.write_entries({**entries, f'lib/{abi}/libextra.so': fixture})
+                with self.assertRaisesRegex(ValueError, 'ELF (LOAD|program|header)'):
                     verify_native_libraries(self.apk, 'debug')
 
     def test_rejects_duplicate_library_paths(self):
