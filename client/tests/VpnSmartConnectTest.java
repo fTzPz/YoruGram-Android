@@ -60,6 +60,31 @@ public final class VpnSmartConnectTest {
         Tunnel startup = new Tunnel(); model = new VpnSmartConnect(clock, startup, () -> { });
         model.arm(); startup.fail(); clock.advance(100); startup.s.link = VpnSmartConnect.Link.IDLE; clock.advance(51_000);
         check(!model.enabled() && startup.starts == 1, "start timeout does not produce concurrent native starts");
+        for (String change : List.of("busy","different","degraded","unbound")) {
+            Tunnel t = new Tunnel();
+            VpnSmartConnect m = new VpnSmartConnect(clock, t, () -> {});
+            if (change.equals("unbound")) {
+                t.s.binding = "";
+                check(!m.arm(), "reject missing subscription identity");
+                continue;
+            }
+            check(m.arm() && !m.arm(), "cannot reset attempt budget by rearming");
+            t.fail(); clock.advance(100); t.s.link = VpnSmartConnect.Link.IDLE; clock.advance(1_000);
+            if (change.equals("busy")) {
+                t.s.link = VpnSmartConnect.Link.WAIT;
+                clock.advance(8_000);
+                check(!m.enabled() && t.starts==0, "another startup during backoff aborts retries");
+            } else {
+                clock.advance(4_000);
+                if (change.equals("different")) {
+                    t.s.node = "e"; t.s.link = VpnSmartConnect.Link.HEALTHY;
+                } else {
+                    t.s.link = VpnSmartConnect.Link.DEGRADED; t.s.failures = 1;
+                }
+                clock.advance(50_000);
+                check(!m.enabled() && t.starts==1 && t.switches==1, "no takeover or unbounded wait");
+            }
+        }
         System.out.println("AriVPN Smart Connect: " + checks + " finite-budget/measurement/access/lockdown race checks passed.");
     }
 }

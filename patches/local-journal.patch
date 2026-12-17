@@ -1,0 +1,323 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -1299,6 +1299,8 @@
+     public final static int OPTION_STOP_LIVE_LOCATION = 118;
+     private static final int OPTION_ARIGRAM_INSPECT_MESSAGE = 119;
+     private static final int OPTION_ARIGRAM_MODERATE_MESSAGE = 120;
++    private static final int OPTION_ARI_JOURNAL = 73121;
++    private static final int ARI_JOURNAL_MENU = 73122;
+
+     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
+             NotificationCenter.messagesRead,
+@@ -3340,6 +3342,7 @@
+
+     @Override
+     public void onFragmentDestroy() {
++        ariJournal.clear();
+         super.onFragmentDestroy();
+         if (messageMetricsView != null) {
+             messageMetricsView.finish();
+@@ -3990,6 +3993,8 @@
+                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/help", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
+                 } else if (id == bot_settings) {
+                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/settings", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
++                } else if (id == ARI_JOURNAL_MENU) {
++                    ariMenu();
+                 } else if (id == search) {
+                     openSearchWithText(isSupportedTags() ? "" : null);
+                 } else if (id == translate) {
+@@ -4399,6 +4404,7 @@
+
+             if (searchItem != null) {
+                 headerItem.lazilyAddSubItem(search, R.drawable.msg_search, LocaleController.getString(R.string.Search));
++                if (ariChatAllowed()) headerItem.lazilyAddSubItem(ARI_JOURNAL_MENU, R.drawable.msg_search, getString(R.string.ari_local_title));
+             }
+             if (ChatObject.isBoostSupported(currentChat) && (getUserConfig().isPremium() || ChatObject.isBoosted(chatInfo) || ChatObject.hasAdminRights(currentChat))) {
+                 RLottieDrawable drawable = new RLottieDrawable(R.raw.boosts, dp(24), dp(24));
+@@ -16674,6 +16680,7 @@
+             }
+             if (messageCell != null) {
+                 messageCell.setVisibleOnScreen(true, clipTopFinal - top, bottom - clipBottomFinal);
++                if (ariJournal.enabled()) ariRemember(messageCell.getMessageObject());
+                 if (checkPremiumFloodWait) {
+                     if (messageCell.checkLoadCaughtPremiumFloodWait()) {
+                         showPremiumFloodWaitBulletin(false);
+@@ -27178,6 +27185,7 @@
+         int commentsDeleted = 0;
+         for (int a = 0; a < size; a++) {
+             Integer mid = markAsDeletedMessages.get(a);
++            if (loadIndex == 0 && ariActive()) ariJournal.delete(mid);
+             MessageObject obj = chatAdapter != null && chatAdapter.isFiltered ? filteredMessagesDict.get(mid) :  messagesDict[loadIndex].get(mid);
+             if (selectedObject != null && obj == selectedObject || obj != null && selectedObjectGroup != null && selectedObjectGroup == groupedMessagesMap.get(obj.getGroupId())) {
+                 closeMenu();
+@@ -34289,6 +34297,98 @@
+         MediaController.saveFile(path, getParentActivity(), messageObject.isVideo() ? 1 : 0, null, null);
+     }
+
++    private final LocalJournal ariJournal = new LocalJournal();
++    private long ariAccountId, ariDialogId;
++
++    private boolean ariChatAllowed() {
++        return chatMode == MODE_DEFAULT && !isInPreviewMode() && !isSecretChat() &&
++            currentEncryptedChat == null && !isPeerNoForwards() && getDialogId() != UserObject.VERIFY &&
++            getDialogId() != 777000L && getUserConfig().getClientUserId() != 0;
++    }
++
++    private boolean ariActive() {
++        if (!ariJournal.enabled()) return false;
++        if (ariAccountId != getUserConfig().getClientUserId() || ariDialogId != getDialogId() || !ariChatAllowed()) {
++            ariJournal.clear();
++            return false;
++        }
++        return true;
++    }
++
++    private boolean ariEligible(MessageObject message) {
++        return message != null && message.getId() > 0 && message.getDialogId() == getDialogId()
++            && message.messageOwner != null && message.messageOwner.ttl_period == 0 && message.messageOwner.ttl == 0
++            && message.isSent() && !message.isEditing() && canInspectMessageLocally(message,4000);
++    }
++
++    private void ariRemember(MessageObject message) {
++        if (!ariActive() || message == null || !isFullyVisible || fragmentView == null || !fragmentView.hasWindowFocus()) return;
++        if (ariEligible(message)) ariJournal.observe(message.getId(),message.messageOwner.message);
++        else if (message.getDialogId()==ariDialogId && !message.isEditing()) ariJournal.forget(message.getId());
++    }
++
++    private void ariMenu() {
++        if (getParentActivity()==null) return;
++        if (!ariChatAllowed()) { ariJournal.clear(); return; }
++        AlertDialog.Builder b=new AlertDialog.Builder(getParentActivity(),getResourceProvider())
++            .setTitle(getString(R.string.ari_local_title));
++        if (!ariActive()) {
++            b.setMessage(getString(R.string.ari_local_notice))
++             .setNegativeButton(getString(R.string.Cancel),null)
++             .setPositiveButton(getString(R.string.ari_local_enable),(d,i)->{
++                if (!ariChatAllowed()) return;
++                ariAccountId=getUserConfig().getClientUserId();
++                ariDialogId=getDialogId();
++                ariJournal.enable();
++                if (chatListView!=null) chatListView.post(()->invalidateMessagesVisiblePart());
++             });
++        } else {
++            b.setItems(new CharSequence[]{getString(R.string.ari_local_events),getString(R.string.ari_local_marks),
++                getString(R.string.ari_local_off)},(d,i)->{
++                if(i==2) ariJournal.clear();
++                else ariEntries(i==1);
++            });
++        }
++        showDialog(b.create());
++    }
++
++    private void ariEntries(boolean marked) {
++        if (!ariActive() || getParentActivity()==null) return;
++        final java.util.List<Long> ids=ariJournal.entries(marked);
++        CharSequence[] names=new CharSequence[ids.size()];
++        for (int i=0;i<names.length;i++) names[i]=ariJournal.title(ids.get(i),
++            getString(R.string.ari_local_deleted),getString(R.string.ari_local_edited));
++        AlertDialog.Builder b=new AlertDialog.Builder(getParentActivity(),getResourceProvider())
++            .setTitle(getString(R.string.ari_local_title));
++        if (names.length==0) b.setMessage(getString(R.string.ari_local_empty)).setPositiveButton(getString(R.string.OK),null);
++        else b.setItems(names,(d,i)->ariDetails(ids.get(i)));
++        showDialog(b.create());
++    }
++
++    private void ariDetails(long mid) {
++        if (!ariActive() || getParentActivity()==null) return;
++        showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider())
++            .setTitle("#"+mid).setMessage(ariJournal.details(mid))
++            .setPositiveButton(getString(ariJournal.marked(mid)?R.string.ari_local_unmark:R.string.ari_local_mark),
++                (d,i)->{if(ariActive())ariJournal.mark(mid,!ariJournal.marked(mid),ariJournal.note(mid));})
++            .setNegativeButton(getString(R.string.ari_local_forget),(d,i)->ariJournal.forget(mid))
++            .setNeutralButton(getString(R.string.ari_local_note),(d,i)->ariNote(mid)).create());
++    }
++
++    private void ariNote(long mid) {
++        if (!ariActive() || getParentActivity()==null) return;
++        android.widget.EditText field=new android.widget.EditText(getParentActivity());
++        field.setSaveEnabled(false);
++        field.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
++        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(300)});
++        field.setText(ariJournal.note(mid));
++        showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider())
++            .setTitle(getString(R.string.ari_local_note)).setView(field)
++            .setPositiveButton(getString(R.string.OK),(d,i)->{
++                if(ariActive())ariJournal.mark(mid,ariJournal.marked(mid),field.getText().toString().trim());
++            }).setNegativeButton(getString(R.string.Cancel),null).create());
++    }
++
+     private boolean canInspectMessageLocally(MessageObject message, int maxLength) {
+         if (currentEncryptedChat != null || message.type != MessageObject.TYPE_TEXT ||
+                 message.isEphemeral() || message.isSponsored() || message.isPaidSuggestedPostProtected() ||
+@@ -34411,6 +34511,13 @@
+                     return;
+                 }
+                 undoView.showWithAction(0, UndoView.ACTION_MESSAGE_COPIED, null);
++                break;
++            }
++            case OPTION_ARI_JOURNAL: {
++                if (ariActive() && ariEligible(selectedObject)) {
++                    ariJournal.observe(selectedObject.getId(),selectedObject.messageOwner.message);
++                    ariDetails(selectedObject.getId());
++                } else ariMenu();
+                 break;
+             }
+             case OPTION_ARIGRAM_INSPECT_MESSAGE: {
+@@ -46715,6 +46822,11 @@
+                     items.add(LocaleController.getString(R.string.Copy));
+                     options.add(OPTION_COPY);
+                     icons.add(R.drawable.msg_copy);
++                    if (ariChatAllowed() && ariEligible(selectedObject)) {
++                        items.add(getString(R.string.ari_local_title));
++                        options.add(OPTION_ARI_JOURNAL);
++                        icons.add(R.drawable.msg_search);
++                    }
+                     if (canInspectMessageLocally(selectedObject, AriGuardMessage.MAX_LENGTH)) {
+                         items.add(getString(R.string.arigram_guard_message_check));
+                         options.add(OPTION_ARIGRAM_INSPECT_MESSAGE);
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LocalJournal.java
+@@ -0,0 +1,79 @@
++package org.telegram.ui;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.LinkedHashMap;
++import java.util.List;
++
++/** One instance belongs to one open chat. Never serialised or synchronised. */
++final class LocalJournal {
++    static final int LIMIT=128;
++    static final int MAX_VERSIONS=4;
++    private static final class State {
++        final ArrayList<String> versions=new ArrayList<>();
++        boolean deleted,star;
++        String note="";
++    }
++    private final LinkedHashMap<Long,State> rows=new LinkedHashMap<>();
++    private boolean enabled;
++    boolean enabled(){return enabled;}
++    void enable(){enabled=true;}
++    void clear(){rows.clear(); enabled=false;}
++    void forget(long id){rows.remove(id);}
++    boolean marked(long id){State s=rows.get(id);return s!=null && s.star;}
++    String note(long id){State s=rows.get(id);return s==null?"":s.note;}
++    boolean mark(long id,boolean value,String note){
++        State s=rows.get(id);
++        if(s==null || note==null || note.length()>300)return false;
++        s.star=value;
++        s.note=note;
++        return true;
++    }
++    void delete(long id) {
++        State s=rows.get(id);
++        if(s!=null && !s.deleted){ s.deleted=true; touch(id,s); }
++    }
++    private void touch(long id,State s) {
++        rows.remove(id);
++        rows.put(id,s);
++        if(rows.size()>LIMIT)rows.remove(rows.keySet().iterator().next());
++    }
++    void observe(long id,String text) {
++        if(!enabled || id<=0 || text==null || text.isEmpty() || text.length()>4096)return;
++        State s=rows.get(id);
++        if(s==null)s=new State();
++        if(s.deleted)return;
++        int n=s.versions.size();
++        if(n!=0 && text.equals(s.versions.get(n-1)))return;
++        if(n==MAX_VERSIONS)s.versions.remove(0);
++        s.versions.add(text);
++        touch(id,s);
++    }
++    List<Long> entries(boolean onlyMarked){
++        List<Long> ids=new ArrayList<>();
++        for(Long id:rows.keySet()){
++            State s=rows.get(id);
++            if(s.star || !s.note.isEmpty() || (!onlyMarked && (s.deleted || s.versions.size()>1)))ids.add(id);
++        }
++        Collections.reverse(ids);
++        return ids;
++    }
++    String title(long id,String removed,String edited){
++        State s=rows.get(id);
++        if(s==null)return "";
++        String state=s.deleted?removed:s.versions.size()>1?edited:"";
++        String text=s.versions.get(s.versions.size()-1).replace('\n',' ');
++        int n=text.codePointCount(0,text.length());
++        return (s.star?"★ ":"")+"#"+id+"  "+state+"\n"+(n>60?text.substring(0,text.offsetByCodePoints(0,60))+"…":text);
++    }
++    String details(long id){
++        State s=rows.get(id);
++        if(s==null)return "";
++        StringBuilder text=new StringBuilder();
++        if(!s.note.isEmpty())text.append("✎ ").append(s.note).append("\n\n");
++        for(int i=s.versions.size()-1;i>=0;i--){
++            if(i<s.versions.size()-1)text.append("\n\n↓\n\n");
++            text.append(s.versions.get(i));
++        }
++        return text.toString();
++    }
++}
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java
+@@ -57,6 +57,11 @@
+                 Toast.makeText(context, R.string.arigram_privacy_permissions_unavailable, Toast.LENGTH_SHORT).show();
+             }
+         });
++        addRow(rows, R.string.ari_local_appearance, () -> presentAccountFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)));
++        addRow(rows, R.string.ari_local_folders, () -> presentAccountFragment(new FiltersSetupActivity()));
++        addRow(rows, R.string.ari_local_data, () -> presentAccountFragment(new DataSettingsActivity()));
++        addRow(rows, R.string.ari_local_cache, () -> presentAccountFragment(new CacheControlActivity()));
++        addRow(rows, R.string.ari_local_power, () -> presentAccountFragment(new LiteModeSettingsActivity()));
+         addRow(rows, R.string.SettingsPrivacySecurity, () -> presentAccountFragment(new PrivacySettingsActivity()));
+         addRow(rows, R.string.SettingsDevices, () -> presentAccountFragment(new SessionsActivity(0)));
+         addRow(rows, R.string.SettingsNotifications, () -> presentAccountFragment(new NotificationsSettingsActivity()));
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -133,4 +133,22 @@
+     <string name="arigram_shield_open_sessions">Review Telegram sessions</string>
+     <string name="arigram_shield_open_privacy">Open AriPrivacy</string>
+     <string name="arigram_shield_disclaimer">A missing warning does not mean safe. Status applies only to the specific check described above.</string>
++    <string name="ari_local_title">Local history and bookmarks</string>
++    <string name="ari_local_notice">Temporarily remember visible ordinary text? Up to 128 messages and 4 versions each in this chat. Closing the chat erases this history, bookmarks and notes. Telegram still deletes the originals.</string>
++    <string name="ari_local_enable">Enable</string>
++    <string name="ari_local_events">Changes and deletions</string>
++    <string name="ari_local_marks">Bookmarks and notes</string>
++    <string name="ari_local_off">Disable and clear</string>
++    <string name="ari_local_deleted">deleted</string>
++    <string name="ari_local_edited">edited</string>
++    <string name="ari_local_empty">No entries yet. Long press a message to add a bookmark or note.</string>
++    <string name="ari_local_mark">Bookmark</string>
++    <string name="ari_local_unmark">Unbookmark</string>
++    <string name="ari_local_forget">Remove entry</string>
++    <string name="ari_local_note">Private note</string>
++    <string name="ari_local_appearance">Appearance, text and wallpaper</string>
++    <string name="ari_local_folders">Folders and filters</string>
++    <string name="ari_local_data">Data and auto-download</string>
++    <string name="ari_local_cache">Cache and storage</string>
++    <string name="ari_local_power">Animations and power saving</string>
+ </resources>
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -133,4 +133,22 @@
+     <string name="arigram_shield_open_sessions">Проверить сессии Telegram</string>
+     <string name="arigram_shield_open_privacy">Открыть AriPrivacy</string>
+     <string name="arigram_shield_disclaimer">Отсутствие предупреждения не означает безопасность. Статус относится только к конкретной проверке, описанной выше.</string>
++    <string name="ari_local_title">Антиудаление и закладки</string>
++    <string name="ari_local_notice">Временно запоминать видимый обычный текст? До 128 сообщений и 4 версий каждого, только для открытого чата. При закрытии чата записи, закладки и заметки стираются. Удаление в Telegram продолжит работать.</string>
++    <string name="ari_local_enable">Включить</string>
++    <string name="ari_local_events">Изменения и удаления</string>
++    <string name="ari_local_marks">Закладки и заметки</string>
++    <string name="ari_local_off">Выключить и очистить</string>
++    <string name="ari_local_deleted">удалено</string>
++    <string name="ari_local_edited">изменено</string>
++    <string name="ari_local_empty">Пока нет записей. Удерживайте сообщение, чтобы добавить закладку или заметку.</string>
++    <string name="ari_local_mark">В закладки</string>
++    <string name="ari_local_unmark">Снять закладку</string>
++    <string name="ari_local_forget">Убрать запись</string>
++    <string name="ari_local_note">Личная заметка</string>
++    <string name="ari_local_appearance">Вид чатов, текст и обои</string>
++    <string name="ari_local_folders">Папки и фильтры</string>
++    <string name="ari_local_data">Трафик и автозагрузка</string>
++    <string name="ari_local_cache">Кэш и хранилище</string>
++    <string name="ari_local_power">Анимации и энергосбережение</string>
+ </resources>

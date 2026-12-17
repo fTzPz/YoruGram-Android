@@ -65,7 +65,7 @@ final class VpnSmartConnect {
     }
     boolean arm() {
         Snapshot s = tunnel.snapshot();
-        if (!s.valid || !s.lockdown || s.userStop || s.node == null || s.nodes.size() < 2
+        if (enabled || s.binding == null || s.binding.trim().isEmpty() || !s.valid || !s.lockdown || s.userStop || s.node == null || s.nodes.size() < 2
                 || !s.nodes.contains(s.node) || (s.link != Link.HEALTHY && s.link != Link.DEGRADED)) return false;
         binding = s.binding; tried.clear(); tried.add(s.node); attempts = 0;
         pending = null; waitingStop = connecting = false; enabled = true;
@@ -94,12 +94,17 @@ final class VpnSmartConnect {
             else { later(); return; }
         }
         if (pending != null && !connecting) {
-            if (now < notBefore || s.link == Link.WAIT) { later(); return; }
-            if (s.link != Link.IDLE && s.link != Link.FAILED) { end("Состояние туннеля изменилось. Автоматический запуск отменён."); return; }
+            if (s.link != Link.IDLE && s.link != Link.FAILED) {
+                end("Состояние туннеля изменилось во время паузы. Попытка отменена."); return;
+            }
+            if (now < notBefore) { later(); return; }
             connecting = true; transitionDeadline = now + 45_000;
             tunnel.connectUnderLockdown(pending); later(); return;
         }
         if (connecting) {
+            if ((s.link == Link.HEALTHY || s.link == Link.DEGRADED) && !pending.equals(s.node)) {
+                end("Активен другой узел. Автоматическое переключение остановлено."); return;
+            }
             if (s.link == Link.HEALTHY && pending.equals(s.node)) {
                 connecting = false; pending = null;
                 message = "Smart Connect: HTTPS через выбранный узел проверен. Осталось попыток: " + (MAX_ATTEMPTS - attempts);
@@ -108,7 +113,10 @@ final class VpnSmartConnect {
             if (s.link == Link.WAIT && now < transitionDeadline) { later(); return; }
             // A timeout never authorizes destroying an interface whose stop was not acknowledged.
             if (s.link == Link.WAIT) { end("Запуск не завершился за 45 с. Автоматические попытки остановлены."); return; }
-            if (s.link == Link.DEGRADED && s.failures < 2) { later(); return; }
+            if (s.link == Link.DEGRADED && s.failures < 2) {
+                if (now >= transitionDeadline) { end("За 45 с не получено подтверждение качества. Попытки остановлены."); return; }
+                later(); return;
+            }
             connecting = false; pending = null;
         }
         if (s.link == Link.WAIT || s.link == Link.HEALTHY || (s.link == Link.DEGRADED && s.failures < 2)) { later(); return; }

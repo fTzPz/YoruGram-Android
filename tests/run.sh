@@ -63,3 +63,6 @@ javac -cp "$qr_classpath" -d "$output" \
     "$client_sources/AriShieldQr.java" "$client_sources/AriShieldQrImage.java" \
     "$test_dir/AriShieldQrTest.java"
 java -Djava.awt.headless=true -cp "$qr_classpath" org.telegram.ui.AriShieldQrTest
+
+javac -d "$output" "$client_sources/LocalJournal.java" "$test_dir/LocalJournalTest.java"
+java -cp "$output" org.telegram.ui.LocalJournalTest

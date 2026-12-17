@@ -36,8 +36,8 @@ android {
         applicationId 'app.arigram.vpn'
         minSdk 24
         targetSdk 36
-        versionCode 12
-        versionName '0.2.2'
+        versionCode 13
+        versionName '0.2.3'
         ndk {
             if (selectedAbi != 'universal') abiFilters.add(selectedAbi)
         }
@@ -62,7 +62,7 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix experimentalAlwaysOn ? '.debug.alwayson' : '.lab'
+            applicationIdSuffix experimentalAlwaysOn ? '.debug.alwayson' : '.lab023'
             versionNameSuffix experimentalAlwaysOn ? '-alwayson-test' : '-debug'
             buildConfigField 'String', 'ARIVPN_EXPECTED_CERT_SHA256', '"' + debugFingerprint + '"'
         }

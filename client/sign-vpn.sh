@@ -39,10 +39,10 @@ unsigned=app/build/outputs/apk/release/app-release-unsigned.apk
 "$bt/zipalign" -c -P 16 4 "$unsigned"
 "$bt/aapt2" dump badging "$unsigned" > "$stage/metadata.txt"
 if grep -q '^application-debuggable' "$stage/metadata.txt"; then echo 'Refusing debuggable APK' >&2; exit 1; fi
-grep -Fq "name='app.arigram.vpn' versionCode='12' versionName='0.2.2'" "$stage/metadata.txt"
-name=AriVPN-0.2.2-$label-Candidate.apk
+grep -Fq "name='app.arigram.vpn' versionCode='13' versionName='0.2.3'" "$stage/metadata.txt"
+name=AriVPN-0.2.3-$label-Candidate.apk
 "$bt/apksigner" sign --ks "$key" --ks-key-alias "$alias_name" --v4-signing-enabled false --out "$stage/$name" "$unsigned"
-python3 tests/verify-apk.py "$stage/$name" --build-tools "$bt" --expected-certificate "$fingerprint" --source-sha256 "$sha" --abi "$abi" --package app.arigram.vpn --version 0.2.2 --version-code 12 > "$stage/manifest.json"
+python3 tests/verify-apk.py "$stage/$name" --build-tools "$bt" --expected-certificate "$fingerprint" --source-sha256 "$sha" --abi "$abi" --package app.arigram.vpn --version 0.2.3 --version-code 13 > "$stage/manifest.json"
 (cd "$stage" && sha256sum *.apk manifest.json metadata.txt Source-SHA256SUMS.txt > SHA256SUMS.txt)
 mv -T -n "$stage" "$dest"
 [[ ! -e "$stage" ]] || exit 1

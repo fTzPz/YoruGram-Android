@@ -2,7 +2,7 @@
 
 Use an authorized Linux x64 machine or WSL2 with a Linux Android SDK. JDK 17, git, Python 3, curl, OpenSSL and Android SDK Platform 36 and Build Tools 36.0.0 are required. Initial downloads need network access. No Telegram API credentials, Firebase or paid GitHub-hosted runner are needed.
 
-Clone the private repository using your own authorized GitHub login and select work/arivpn-beta-import-20261215. From its root, set ANDROID_HOME to the actual SDK path and run:
+Clone the private repository using your own authorized GitHub login and select work/ari-native-wave4-20261217. From its root, set ANDROID_HOME to the actual SDK path and run:
 
 ```bash
 bash client/build-universal.sh

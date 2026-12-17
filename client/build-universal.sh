@@ -46,7 +46,7 @@ stage=$(mktemp -d "$root/artifacts/.arivpn-build.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 apk="AriVPN-Android-$version-universal-debug.apk"
 cp client/app/build/outputs/apk/debug/app-debug.apk "$stage/$apk"
-python3 client/tests/verify-apk.py "$stage/$apk" --build-tools "$sdk/build-tools/36.0.0" --project-commit "$commit" --expected-certificate "$cert" --version "$version-debug" --package app.arigram.vpn.lab --version-code 11 > "$stage/manifest.json"
+python3 client/tests/verify-apk.py "$stage/$apk" --build-tools "$sdk/build-tools/36.0.0" --project-commit "$commit" --expected-certificate "$cert" --version "$version-debug" --package app.arigram.vpn.lab023 --version-code 13 > "$stage/manifest.json"
 git archive --format=zip --output="$stage/AriVPN-Android-source.zip" "$commit"
 (cd "$stage" && sha256sum "$apk" AriVPN-Android-source.zip manifest.json > SHA256SUMS)
 # Publish only after every check has succeeded.
