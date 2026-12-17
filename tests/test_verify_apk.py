@@ -55,6 +55,17 @@ class VerifyNativeLibrariesTest(unittest.TestCase):
             for path, data in entries.items():
                 archive.writestr(path, data)
 
+    def test_specific_release_targets(self):
+        for abi in ELF_HEADERS:
+            self.write_entries(native_entries([abi]))
+            self.assertEqual(verify_native_libraries(self.apk, "standalone", abi), [abi])
+            for wrong in (set(ELF_HEADERS) - {abi}) | {"universal","unknown"}:
+                with self.assertRaises(ValueError):
+                    verify_native_libraries(self.apk, "standalone", wrong)
+        self.write_entries(native_entries(["x86"]))
+        with self.assertRaises(ValueError):
+            verify_native_libraries(self.apk, "pilot", "x86")
+
     def test_exact_abis_per_variant(self):
         self.write_entries(native_entries(ELF_HEADERS))
         for variant in ('debug', 'standalone'):

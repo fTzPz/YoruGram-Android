@@ -35,6 +35,23 @@ final class AriShieldQrTest {
         expect(AriShieldQr.Kind.INVALID, "https://example.org/%00a");
         expect(AriShieldQr.Kind.AUTHENTICATION, "https://example.org/sso%2Flogin");
         expect(AriShieldQr.Kind.LINK, "https://example.org/hello%20world");
+        expect(AriShieldQr.Kind.AUTHENTICATION, "https://example.org/#/login?to=home");
+        expect(AriShieldQr.Kind.LINK, "https://example.org/#login-tips");
+        expect(AriShieldQr.Kind.INVALID, "https://example.org/?q=%00");
+        expect(AriShieldQr.Kind.INVALID, "tg://login?data=%E2%80%8B");
+        expect(AriShieldQr.Kind.PRIVATE_DATA, "vless://test@example.org");
+        expect(AriShieldQr.Kind.PRIVATE_DATA, "ss://sample");
+        for (boolean invert : new boolean[]{true,false}) {
+            int n=300;
+            int[] two=new int[n*n*2];
+            for (int i=0;i<2;i++) {
+                BitMatrix matrix=new QRCodeWriter().encode(i==0?"normal":"tg://login",BarcodeFormat.QR_CODE,n,n);
+                for (int y=0;y<n;y++) for (int x=0;x<n;x++) {
+                    two[y*2*n+i*n+x]=matrix.get(x,y)!=(invert && i==1)?0xff000000:0xffffffff;
+                }
+            }
+            require(AriShieldQr.inspectPixels(2*n,n,two).kind==AriShieldQr.Kind.MULTIPLE,"ambiguous QR");
+        }
         checkCamera(false);
         checkCamera(true);
         PlanarYUVLuminanceSource blankFrame =

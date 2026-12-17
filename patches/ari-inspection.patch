@@ -1,0 +1,169 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldQr.java
+@@ -18,7 +18,7 @@
+ 
+ /** QR triage consumes the payload locally and returns only warning categories. */
+ final class AriShieldQr {
+-    enum Kind { NO_QR, UNREADABLE, TOO_LARGE, INVALID, PRIVATE_DATA, ONE_TIME_SECRET,
++    enum Kind { MULTIPLE, NO_QR, UNREADABLE, TOO_LARGE, INVALID, PRIVATE_DATA, ONE_TIME_SECRET,
+         AUTHENTICATION, UNSAFE_SCHEME, CUSTOM_SCHEME, LINK, TEXT }
+ 
+     static final class Result {
+@@ -76,6 +76,12 @@
+             return new Result(Kind.INVALID);
+         }
+         String scheme = parsed.getScheme().toLowerCase(Locale.ROOT);
++        if (scheme.matches("vless|vmess|ss|wireguard|trojan")) return new Result(Kind.PRIVATE_DATA);
++        for (String part : new String[]{parsed.getSchemeSpecificPart(), parsed.getFragment()}) {
++            if (part != null && part.codePoints().anyMatch(code -> isUnexpectedControl(code, true))) {
++                return new Result(Kind.INVALID);
++            }
++        }
+         switch (scheme) {
+             case "javascript":
+             case "data":
+@@ -94,7 +100,9 @@
+                 if (warnings.contains(AriGuardLink.Warning.INVALID)) {
+                     return new Result(Kind.INVALID);
+                 }
+-                if (AUTH_DESTINATION.matcher(parsed.getPath()).find()) {
++                String fragment = parsed.getFragment();
++                if (AUTH_DESTINATION.matcher(parsed.getPath()).find()
++                        || (fragment != null && AUTH_DESTINATION.matcher(fragment.split("[?]", 2)[0]).find())) {
+                     return new Result(Kind.AUTHENTICATION, warnings, null);
+                 }
+                 return new Result(Kind.LINK, warnings, null);
+@@ -138,7 +146,23 @@
+                 || pixels == null || pixels.length != width * height) {
+             return new Result(Kind.UNREADABLE);
+         }
+-        com.google.zxing.Result decoded = decode(new RGBLuminanceSource(width, height, pixels), true);
++        LuminanceSource source = new RGBLuminanceSource(width, height, pixels);
++        com.google.zxing.Result decoded = null;
++        // A gallery image may contain a second code in the opposite polarity.
++        for (int pass = 0; pass < 2; pass++) {
++            LuminanceSource current = pass == 0 ? source : source.invert();
++            try {
++                for (com.google.zxing.Result found : new com.google.zxing.multi.qrcode.QRCodeMultiReader()
++                        .decodeMultiple(new BinaryBitmap(new HybridBinarizer(current)),
++                                Collections.singletonMap(DecodeHintType.TRY_HARDER, Boolean.TRUE))) {
++                    if (decoded != null) return new Result(Kind.MULTIPLE);
++                    decoded = found;
++                }
++            } catch (ReaderException ignored) {
++                // Retry a crop with the single-code decoder below.
++            }
++        }
++        if (decoded == null) decoded = decode(source, true);
+         return decoded == null ? new Result(Kind.NO_QR) : inspect(decoded.getText());
+     }
+ 
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriShieldActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriShieldActivity.java
+@@ -171,6 +171,9 @@
+     private void showQrResult(AriShieldQr.Result result) {
+         int heading;
+         switch (result.kind) {
++            case MULTIPLE:
++                setQrResult(getString(R.string.arigram_shield_qr_multiple));
++                return;
+             case NO_QR:
+                 setQrResult(getString(R.string.arigram_shield_qr_not_found));
+                 return;
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -117,7 +117,8 @@
+     <string name="arigram_shield_qr_unreadable">The image could not be opened or decoded.</string>
+     <string name="arigram_shield_qr_too_large">This image exceeds the size limit. Choose a smaller image.</string>
+     <string name="arigram_shield_qr_invalid">The QR code contains an invalid address or unsupported text.</string>
+-    <string name="arigram_shield_qr_private">This QR code can contain private Wi-Fi, contact, or calendar details.</string>
++    <string name="arigram_shield_qr_multiple">Multiple QR codes detected. Crop the image to one code and check again.</string>
++    <string name="arigram_shield_qr_private">The QR code may contain a private network profile, contact or calendar data.</string>
+     <string name="arigram_shield_qr_otp">This QR code can contain a one-time password setup secret.</string>
+     <string name="arigram_shield_qr_auth">This QR code points to a sign-in or authorization action.</string>
+     <string name="arigram_shield_qr_unsafe">This QR code contains an address that can trigger an unsafe action.</string>
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -117,7 +117,8 @@
+     <string name="arigram_shield_qr_unreadable">Не удалось открыть или декодировать изображение.</string>
+     <string name="arigram_shield_qr_too_large">Размер изображения превышает предел. Выберите изображение меньшего размера.</string>
+     <string name="arigram_shield_qr_invalid">В QR-коде содержится некорректный адрес или неподдерживаемый текст.</string>
+-    <string name="arigram_shield_qr_private">QR-код может содержать закрытые данные Wi-Fi, контакта или календаря.</string>
++    <string name="arigram_shield_qr_multiple">На изображении несколько QR-кодов. Обрежьте его до одного кода и повторите проверку.</string>
++    <string name="arigram_shield_qr_private">QR-код может содержать конфигурацию сети, контакт или данные календаря.</string>
+     <string name="arigram_shield_qr_otp">QR-код может содержать секрет для настройки одноразовых паролей.</string>
+     <string name="arigram_shield_qr_auth">QR-код указывает на вход или авторизацию.</string>
+     <string name="arigram_shield_qr_unsafe">QR-код содержит адрес, который может вызвать небезопасное действие.</string>
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardMessage.java
+@@ -40,6 +40,21 @@
+         return false;
+     }
+ 
++    private static final Pattern PROHIBITION = Pattern.compile(
++        "(?<!" + WORD + ")(?:never|do\\s+not|don['’]t|никогда\\s+не|не)\\s+$", FLAGS);
++
++    private static boolean direct(Pattern pattern, String text) {
++        Matcher match = pattern.matcher(text);
++        int start = 0;
++        while (match.find(start)) {
++            if (!PROHIBITION.matcher(text.substring(Math.max(0, match.start() - 48), match.start())).find()) {
++                return true;
++            }
++            start = match.start() + 1;
++        }
++        return false;
++    }
++
+     private static final String REQUEST_FILLERS = "(?:(?:me|us|your|the|нам|мне|свой|ваш)\\s+){0,3}";
+     private static final Pattern CREDENTIAL = request(
+         "(?:send|share|enter|provide|tell me|paste|forward|read out|пришли\\p{L}*|пришлите|отправ\\p{L}*|введ\\p{L}*|сообщ\\p{L}*|назови\\p{L}*|перешли\\p{L}*|продикту\\p{L}*|встав\\p{L}*)\\s+"
+@@ -47,7 +62,7 @@
+         + "(?:password|пароль|seed phrase|сид[- ]фраз\\p{L}*|recovery phrase|(?:backup|recovery|authenticator|authentication)\\s+codes?|резервн\\p{L}*\\s+код\\p{L}*|код\\p{L}*\\s+(?:восстановления|аутентификации)|код\\s+(?:из\\s+(?:смс|sms|telegram|телеграм\\p{L}*|уведомления)|подтверждения|входа|авторизации|для\\s+входа)|одноразов\\p{L}*\\s+код|(?:(?:telegram|account)\\s+)?(?:login|verification|2fa|sms|one[- ]time)\\s+code|otp|session token|discord\\s+token|токен\\s+(?:сессии|discord)"
+         + "|cvv2?|cvc2?|card(?:['’]s)?\\s+security\\s+code|код\\s+безопасности\\s+карты)");
+     private static final Pattern REMOTE_ACCESS = request(
+-        "(?:download|install|open|start|run|launch|скача\\p{L}*|установ\\p{L}*|открой\\p{L}*|запусти\\p{L}*)\\s+"
++        "(?:download|install|open|start|run|launch|скача\\p{L}*|скачива\\p{L}*|установ\\p{L}*|открой\\p{L}*|запусти\\p{L}*)\\s+"
+         + "(?:(?:the|app|application|приложение|программу)\\s+){0,3}"
+         + "(?:anydesk|teamviewer|rustdesk|анидеск|тимвьювер|растдеск)"
+         + "|(?:grant|give|allow|provide|предостав\\p{L}*|разреш\\p{L}*|открой\\p{L}*)\\s+"
+@@ -59,7 +74,7 @@
+         "pay\\s+(?:a\\s+)?(?:fee|tax|deposit)|upfront\\s+(?:fee|payment)|оплат\\p{L}*\\s+(?:комисси\\p{L}*|налог\\p{L}*|депозит\\p{L}*)|предоплат\\p{L}*");
+     private static final Pattern URGENCY = word("act\\s+now|limited\\s+time|last\\s+chance|срочно|немедленно|последний\\s+шанс|только\\s+сегодня");
+     private static final Pattern EXECUTABLE = Pattern.compile(
+-        "(?<!" + WORD + ")(?:download|install|run|скача\\p{L}*|установ\\p{L}*|запусти\\p{L}*)(?!" + WORD + ").{0,80}\\.(?:exe|apk|msi|scr|bat|ps1)(?!" + WORD + ")", FLAGS);
++        "(?<!" + WORD + ")(?:download|install|run|скача\\p{L}*|скачива\\p{L}*|установ\\p{L}*|устанавлива\\p{L}*|запуска\\p{L}*|запусти\\p{L}*)(?!" + WORD + ").{0,80}\\.(?:exe|apk|msi|scr|bat|ps1)(?!" + WORD + ")", FLAGS);
+     private static final Pattern QR = Pattern.compile(
+         "(?<!" + WORD + ")(?:scan|сканиру\\p{L}*|отсканиру\\p{L}*).{0,35}(?<!"+WORD+")qr(?!" + WORD + ").{0,45}(?:login|sign\\s+in|вход\\p{L}*|авторизац\\p{L}*)", FLAGS);
+     private static final Pattern FORMAT = Pattern.compile("\\p{Cf}");
+@@ -83,8 +98,8 @@
+         if (hasRequest(REMOTE_ACCESS, text)) signals.add(Signal.REMOTE_ACCESS_REQUEST);
+         if (PAYMENT.matcher(text).find()) signals.add(Signal.PAYMENT_REQUEST);
+         if (URGENCY.matcher(text).find()) signals.add(Signal.URGENCY);
+-        if (EXECUTABLE.matcher(text).find()) signals.add(Signal.EXECUTABLE_REQUEST);
+-        if (QR.matcher(text).find()) signals.add(Signal.QR_LOGIN);
++        if (direct(EXECUTABLE, text)) signals.add(Signal.EXECUTABLE_REQUEST);
++        if (direct(QR, text)) signals.add(Signal.QR_LOGIN);
+         boolean high = signals.size() >= 3 || signals.contains(Signal.CREDENTIAL_REQUEST)
+             || signals.contains(Signal.EXECUTABLE_REQUEST) || signals.contains(Signal.QR_LOGIN);
+         return new Result(high ? Level.HIGH : signals.isEmpty() ? Level.NO_SIGNAL : Level.CAUTION, signals);
+--- a/TMessagesProj/build.gradle
++++ b/TMessagesProj/build.gradle
+@@ -115,6 +115,9 @@
+     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+ }
+ 
++// Set the Android platform even when the private credentials check stops configuration.
++android { compileSdkVersion 36 }
++
+ def arigramApiId = System.getenv("ARIGRAM_TELEGRAM_API_ID")
+ def arigramApiHash = System.getenv("ARIGRAM_TELEGRAM_API_HASH")
+ def arigramServiceOrigin = System.getenv("ARIGRAM_SERVICE_ORIGIN") ?: ""
+@@ -137,7 +140,6 @@
+ }
+ 
+ android {
+-    compileSdkVersion 36
+     buildToolsVersion '36.0.0'
+     ndkVersion "27.2.12479018"
+ 

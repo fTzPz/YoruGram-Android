@@ -9,7 +9,14 @@ mode=${1:-check}
 variant=${2:-debug}
 [[ "$mode" == check || "$mode" == build ]] || fail 'Usage: bash tools/build-local-android.sh check|build debug|standalone'
 [[ "$variant" == debug || "$variant" == standalone ]] || fail 'Expected debug or standalone.'
-for tool in git java python3 sha256sum; do
+abi=${ARIGRAM_ANDROID_ABI:-universal}
+case "$abi" in universal|arm64-v8a|armeabi-v7a|x86|x86_64) ;; *) fail 'Invalid ABI';; esac
+if [[ ${ARIGRAM_ANDROID_ARM64_ONLY:-} == 1 ]]; then
+  [[ -z ${ARIGRAM_ANDROID_ABI:-} || $abi == arm64-v8a ]] || fail 'Conflicting ABI'
+  abi=arm64-v8a
+fi
+export ARIGRAM_ANDROID_ABI="$abi"
+for tool in git java javac python3 sha256sum; do
   command -v "$tool" >/dev/null || fail "Missing tool: $tool"
 done
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
@@ -45,10 +52,10 @@ if [[ ! -f "$apk" ]]; then
 fi
 [[ -f "$apk" ]] || fail 'Expected APK not produced.'
 mkdir "$work/artifacts"
-artifact="AriGram-Android-$variant.apk"
+artifact="AriGram-Android-$abi-$variant.apk"
 cp -- "$apk" "$work/artifacts/$artifact"
 python3 "$root/tests/verify-apk.py" "$work/upstream" "$work/artifacts/$artifact" \
-  --build-tools "$sdk/build-tools/36.0.0" --variant "$variant" \
+  --build-tools "$sdk/build-tools/36.0.0" --variant "$variant" --abi "$abi" \
   --project-commit "$(git -C "$root" rev-parse HEAD)" \
   --api-parameters workflow-configured --fcm false \
   --service-origin "$([[ -n ${ARIGRAM_SERVICE_ORIGIN:-} ]] && echo true || echo false)" > "$work/artifacts/manifest.json"

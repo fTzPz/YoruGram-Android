@@ -91,14 +91,18 @@ def verify_elf_load_segments(library, size, elf_class, name):
         raise ValueError(f"Missing ELF LOAD segment for {name}")
 
 
-def verify_native_libraries(apk, variant):
+def verify_native_libraries(apk, variant, target=None):
     native_abis = {
         "arm64-v8a": (2, 183),
         "armeabi-v7a": (1, 40),
         "x86": (1, 3),
         "x86_64": (2, 62),
     }
-    required_abis = {"arm64-v8a"} if variant == "pilot" else set(native_abis)
+    if target is None:
+        target = "arm64-v8a" if variant == "pilot" else "universal"
+    if target not in {*native_abis, "universal"} or (variant == "pilot" and target != "arm64-v8a"):
+        raise ValueError("Invalid target for this build variant")
+    required_abis = set(native_abis) if target == "universal" else {target}
     required_libraries = {"libtmessages.49.so", "libtwidget.so", "libwg-go.so"}
     libraries = {}
     with zipfile.ZipFile(apk) as archive:
@@ -137,6 +141,7 @@ def main():
     parser.add_argument("--api-parameters", choices=("workflow-configured", "upstream-sample"), required=True)
     parser.add_argument("--fcm", choices=("true", "false"), required=True)
     parser.add_argument("--service-origin", choices=("true", "false"), required=True)
+    parser.add_argument("--abi", choices=("arm64-v8a","armeabi-v7a","x86","x86_64","universal"))
     parser.add_argument("--baseline-dir", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}", args.project_commit):
@@ -155,8 +160,16 @@ def main():
                                   signatures, re.MULTILINE)
         if not certificates:
             raise ValueError("No signing certificate SHA-256 reported by apksigner")
-        abis = verify_native_libraries(apk, args.variant)
-        if args.variant == "standalone" and not 250_000_000 <= apk.stat().st_size <= 370_000_000:
+        abis = verify_native_libraries(apk, args.variant, args.abi)
+        with zipfile.ZipFile(apk) as archive:
+            if archive.testzip() is not None:
+                raise ValueError("APK CRC failure")
+            if len(set(archive.namelist())) != len(archive.namelist()):
+                raise ValueError("Duplicate APK paths")
+            with archive.open("classes.dex") as dex:
+                if dex.read(4) != b"dex\n":
+                    raise ValueError("Invalid primary DEX")
+        if args.variant == "standalone" and len(abis) == 4 and not 250_000_000 <= apk.stat().st_size <= 370_000_000:
             raise ValueError(f"Universal release size {apk.stat().st_size} bytes is outside 250–370 MB; review real contents, never pad the file")
         output(build_tools / "zipalign", "-c", "-P", "16", "4", apk)
         localization_command = [
@@ -170,7 +183,7 @@ def main():
         with apk.open("rb") as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(block)
-    except (OSError, ValueError, subprocess.TimeoutExpired, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired, zipfile.BadZipFile) as error:
         sys.exit(f"AriGram APK verification failed: {error}")
 
     print(json.dumps({
