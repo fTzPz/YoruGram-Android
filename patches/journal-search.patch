@@ -1,0 +1,143 @@
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LocalJournal.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LocalJournal.java
+@@ -48,11 +48,32 @@
+         s.versions.add(text);
+         touch(id,s);
+     }
++    static final int ALL=0, MARKS=1, DELETED=2, EDITED=3, ORIGINALS=4;
+     List<Long> entries(boolean onlyMarked){
++        return find(onlyMarked?MARKS:ALL,"");
++    }
++    boolean canJump(long id){
++        State s=rows.get(id);
++        return enabled && s!=null && !s.deleted && (s.star || !s.note.isEmpty());
++    }
++    List<Long> find(int filter,String query){
+         List<Long> ids=new ArrayList<>();
++        if(!enabled || filter<ALL || filter>ORIGINALS)return ids;
++        String term=query==null?"":query.trim().toLowerCase(java.util.Locale.ROOT);
+         for(Long id:rows.keySet()){
+             State s=rows.get(id);
+-            if(s.star || !s.note.isEmpty() || (!onlyMarked && (s.deleted || s.versions.size()>1)))ids.add(id);
++            boolean marked=s.star || !s.note.isEmpty(), edited=s.versions.size()>1;
++            if(!marked && !s.deleted && !edited)continue;
++            if(filter==MARKS && !marked || filter==DELETED && !s.deleted ||
++               filter==EDITED && !edited || filter==ORIGINALS && !canJump(id))continue;
++            if(!term.isEmpty() && !s.note.toLowerCase(java.util.Locale.ROOT).contains(term)){
++                boolean hit=false;
++                for(String v:s.versions){
++                    if(v.toLowerCase(java.util.Locale.ROOT).contains(term)){hit=true;break;}
++                }
++                if(!hit)continue;
++            }
++            ids.add(id);
+         }
+         Collections.reverse(ids);
+         return ids;
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -34344,24 +34344,60 @@
+              });
+         } else {
+             b.setItems(new CharSequence[]{getString(R.string.ari_local_events),getString(R.string.ari_local_marks),
+-                getString(R.string.ari_local_off)},(d,i)->{
+-                if(i==2) ariJournal.clear();
+-                else ariEntries(i==1);
++                getString(R.string.ari_local_removed_only),getString(R.string.ari_local_edits_only),
++                getString(R.string.ari_local_go),getString(R.string.ari_local_search),getString(R.string.ari_local_off)},(d,i)->{
++                if (!ariActive() || getParentActivity()==null) return;
++                if(i==6) {
++                    showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider())
++                        .setTitle(getString(R.string.ari_local_off)).setMessage(getString(R.string.ari_local_confirm))
++                        .setNegativeButton(getString(R.string.Cancel),null)
++                        .setPositiveButton(getString(R.string.OK),(a,k)->ariJournal.clear()).create());
++                } else if (i==5) ariSearchJournal();
++                else ariEntries(i,"");
+             });
+         }
+         showDialog(b.create());
+     }
+
+-    private void ariEntries(boolean marked) {
++    private void ariSearchJournal() {
+         if (!ariActive() || getParentActivity()==null) return;
+-        final java.util.List<Long> ids=ariJournal.entries(marked);
++        android.widget.EditText query=new android.widget.EditText(getParentActivity());
++        query.setSaveEnabled(false);
++        query.setSingleLine(true);
++        query.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
++        query.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
++        query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(96)});
++        showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider())
++            .setTitle(getString(R.string.ari_local_search)).setView(query)
++            .setPositiveButton(getString(R.string.Search),(a,k)->ariEntries(LocalJournal.ALL,query.getText().toString().trim()))
++            .setNegativeButton(getString(R.string.Cancel),null).create());
++    }
++
++    private boolean ariCanJump(long mid) {
++        return ariJournal.canJump(mid) && messagesDict[0]!=null && ariEligible(messagesDict[0].get((int)mid));
++    }
++
++    private void ariEntries(int filter,String query) {
++        if (!ariActive() || getParentActivity()==null) return;
++        final java.util.List<Long> ids=ariJournal.find(filter,query);
++        if (filter==LocalJournal.ORIGINALS) {
++            java.util.Iterator<Long> it=ids.iterator();
++            while(it.hasNext()) if(!ariCanJump(it.next()))it.remove();
++        }
+         CharSequence[] names=new CharSequence[ids.size()];
+         for (int i=0;i<names.length;i++) names[i]=ariJournal.title(ids.get(i),
+             getString(R.string.ari_local_deleted),getString(R.string.ari_local_edited));
+         AlertDialog.Builder b=new AlertDialog.Builder(getParentActivity(),getResourceProvider())
+-            .setTitle(getString(R.string.ari_local_title));
+-        if (names.length==0) b.setMessage(getString(R.string.ari_local_empty)).setPositiveButton(getString(R.string.OK),null);
+-        else b.setItems(names,(d,i)->ariDetails(ids.get(i)));
++            .setTitle(getString(filter==LocalJournal.ORIGINALS?R.string.ari_local_go:R.string.ari_local_title));
++        int empty=filter==LocalJournal.ORIGINALS?R.string.ari_local_unavailable:
++            query.isEmpty()?R.string.ari_local_empty:R.string.ari_local_no_matches;
++        if (names.length==0) b.setMessage(getString(empty)).setPositiveButton(getString(R.string.OK),null);
++        else b.setItems(names,(d,i)->{
++            if (!ariActive())return;
++            long mid=ids.get(i);
++            if(filter!=LocalJournal.ORIGINALS)ariDetails(mid);
++            else if(ariCanJump(mid))scrollToMessageId((int)mid,0,true,0,true,0);
++        });
+         showDialog(b.create());
+     }
+
+@@ -34379,6 +34415,7 @@
+         if (!ariActive() || getParentActivity()==null) return;
+         android.widget.EditText field=new android.widget.EditText(getParentActivity());
+         field.setSaveEnabled(false);
++        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+         field.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(300)});
+         field.setText(ariJournal.note(mid));
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -153,4 +153,11 @@
+     <string name="ari_local_power">Animations and power saving</string>
+     <string name="ari_amoled">Apply theme AriGram AMOLED</string>
+     <string name="ari_violet">Apply theme AriGram Violet</string>
++    <string name="ari_local_removed_only">Deleted only</string>
++    <string name="ari_local_edits_only">With edit history</string>
++    <string name="ari_local_go">Go to a marked message</string>
++    <string name="ari_local_search">Search versions and notes</string>
++    <string name="ari_local_confirm">Clear local history, bookmarks and notes in this chat?</string>
++    <string name="ari_local_unavailable">No marked original messages are available in the loaded chat.</string>
++    <string name="ari_local_no_matches">No matches in local history.</string>
+ </resources>
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -153,4 +153,11 @@
+     <string name="ari_local_power">Анимации и энергосбережение</string>
+     <string name="ari_amoled">Применить тему AriGram AMOLED</string>
+     <string name="ari_violet">Применить тему AriGram Violet</string>
++    <string name="ari_local_removed_only">Только удалённые</string>
++    <string name="ari_local_edits_only">С историей правок</string>
++    <string name="ari_local_go">Перейти к отмеченному сообщению</string>
++    <string name="ari_local_search">Поиск по версиям и заметкам</string>
++    <string name="ari_local_confirm">Очистить локальные записи, закладки и заметки в этом чате?</string>
++    <string name="ari_local_unavailable">Среди загруженных сообщений нет доступных оригиналов с пометками.</string>
++    <string name="ari_local_no_matches">В журнале нет совпадений.</string>
+ </resources>

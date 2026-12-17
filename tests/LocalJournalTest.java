@@ -28,6 +28,29 @@ public class LocalJournalTest {
         check(chat.details(2).isEmpty() && !chat.details(130).isEmpty());
         chat.clear();chat.observe(130,"late");
         check(!chat.enabled() && chat.details(130).isEmpty());
+        chat.enable();
+        chat.observe(3,"Редакция первая");
+        chat.observe(3,"Теперь вторая");
+        chat.observe(4,"Не помечено");
+        chat.observe(5,"Текст");
+        chat.mark(5,false,"Проверить ЗАВТРА");
+        check(chat.find(LocalJournal.ALL,"не помечено").isEmpty());
+        check(chat.find(LocalJournal.EDITED," ПЕРВАЯ ").equals(java.util.List.of(3L)));
+        check(chat.find(LocalJournal.MARKS,"завтра").equals(java.util.List.of(5L)));
+        check(chat.find(LocalJournal.DELETED,"").isEmpty());
+        check(!chat.canJump(3) && chat.canJump(5));
+        chat.mark(3,true,"");
+        check(chat.canJump(3));
+        chat.delete(3);
+        check(!chat.canJump(3));
+        check(chat.find(LocalJournal.DELETED,"теперь").equals(java.util.List.of(3L)));
+        check(chat.find(LocalJournal.EDITED,"").equals(java.util.List.of(3L)));
+        check(chat.find(LocalJournal.ORIGINALS,"").equals(java.util.List.of(5L)));
+        check(chat.find(100,"").isEmpty());
+        chat.forget(5);
+        check(!chat.canJump(5) && chat.find(LocalJournal.ALL,"завтра").isEmpty());
+        chat.clear();
+        check(chat.find(LocalJournal.ALL,"").isEmpty());
         System.out.println(n+" local history checks passed");
     }
 }

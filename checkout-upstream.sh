@@ -46,6 +46,8 @@ git -C "$destination" apply --check "$root/patches/local-journal.patch"
 git -C "$destination" apply "$root/patches/local-journal.patch"
 git -C "$destination" apply --check "$root/patches/amoled.patch"
 git -C "$destination" apply "$root/patches/amoled.patch"
+git -C "$destination" apply --check "$root/patches/journal-search.patch"
+git -C "$destination" apply "$root/patches/journal-search.patch"
 git -C "$destination" diff --check
 if [[ "${2:-}" == "--submodules" ]]; then
     git -C "$destination" submodule update --init --recursive --depth=1
