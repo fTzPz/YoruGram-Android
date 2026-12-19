@@ -27,6 +27,11 @@ public final class VpnXrayConfig {
 
     /** For a protected Android VpnService FD, owned by the calling private process. */
     public static String protectedTun(VpnSubscription subscription, String nodeId, int fd, long now) throws VpnInputException {
+        return protectedTun(subscription, nodeId, fd, now, TunnelOptions.parse(TunnelOptions.DEFAULT_MTU, "", ""));
+    }
+
+    static String protectedTun(VpnSubscription subscription, String nodeId, int fd, long now,
+                               TunnelOptions options) throws VpnInputException {
         if (fd < 0) throw VpnSubscription.invalid();
         JsonObject config = base(subscription, nodeId, now);
         JsonObject environment = new JsonObject();
@@ -34,11 +39,21 @@ public final class VpnXrayConfig {
         config.add("env", environment);
         JsonObject inbound = new JsonObject();
         inbound.addProperty("tag", "arivpn-tun"); inbound.addProperty("protocol", "tun");
-        JsonObject settings = new JsonObject(); settings.addProperty("mtu", 1500);
+        JsonObject settings = new JsonObject(); settings.addProperty("mtu", options.mtu);
         inbound.add("settings", settings);
         JsonArray inbounds = new JsonArray(); inbounds.add(inbound); config.add("inbounds", inbounds);
         JsonObject dns = new JsonObject();
         JsonArray servers = new JsonArray(); servers.add("https://1.1.1.1/dns-query");
+        if (!options.zones.isEmpty()) {
+            JsonObject internal = new JsonObject();
+            internal.addProperty("address", options.resolver);
+            internal.addProperty("skipFallback", true);
+            JsonArray domains = new JsonArray();
+            for (String zone : options.zones) domains.add("domain:" + zone);
+            internal.add("domains", domains);
+            servers.add(internal);
+            dns.addProperty("disableFallbackIfMatch", true);
+        }
         dns.add("servers", servers); dns.addProperty("queryStrategy", "UseIP"); config.add("dns", dns);
         JsonObject dnsOutbound = new JsonObject();
         dnsOutbound.addProperty("tag", "arivpn-dns"); dnsOutbound.addProperty("protocol", "dns");
@@ -46,6 +61,9 @@ public final class VpnXrayConfig {
         dnsOutbound.add("settings", dnsSettings); config.getAsJsonArray("outbounds").add(dnsOutbound);
         JsonObject dnsRule = new JsonObject();
         dnsRule.addProperty("type", "field"); dnsRule.addProperty("port", "53");
+        // Resolver queries must leave through VLESS, never recurse into the DNS outbound.
+        JsonArray fromTun = new JsonArray(); fromTun.add("arivpn-tun");
+        dnsRule.add("inboundTag", fromTun);
         dnsRule.addProperty("outboundTag", "arivpn-dns");
         JsonArray rules = new JsonArray(); rules.add(dnsRule);
         JsonObject routing = new JsonObject(); routing.add("rules", rules); config.add("routing", routing);

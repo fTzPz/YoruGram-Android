@@ -54,12 +54,17 @@ final class RealityConnection implements ServiceConnection {
             if (subscription.isExpired(System.currentTimeMillis() / 1000)) throw new VpnInputException(VpnInputException.Code.EXPIRED);
             if (routing == null) throw new VpnInputException(VpnInputException.Code.ROUTING_UNAVAILABLE);
             String profile = subscription.selectedDocument(id);
+            android.content.SharedPreferences prefs = context.getSharedPreferences("tunnel", 0);
+            TunnelOptions options = TunnelOptions.parse(prefs.getInt("mtu", TunnelOptions.DEFAULT_MTU),
+                    prefs.getString("resolver", ""), prefs.getString("zones", ""));
             epoch.start(Math.max(1, android.os.SystemClock.elapsedRealtimeNanos()));
             if (!bound) bind();
             state = "STARTING"; error = ""; accountTunnel = fromAccount; userStop = false;
             latencyMillis = -1; checkedAtMillis = 0; healthFailures = 0; nodeId = id; changed.run();
             Intent intent = new Intent(context, RealityVpnService.class).setAction(RealityVpnService.START)
                     .putExtra("request_id", epoch.request()).putExtra("profile", profile).putExtra("probe_origin", probeOrigin).putExtra("account_tunnel", fromAccount)
+                    .putExtra("mtu", options.mtu).putExtra("resolver", options.resolver)
+                    .putExtra("zones", String.join(",", options.zones))
                     .putExtra("routing", routing.encode()).putExtra("automatic", automatic).putExtra("require_lockdown", requireLockdown);
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent); else context.startService(intent);
         } catch (Exception e) {

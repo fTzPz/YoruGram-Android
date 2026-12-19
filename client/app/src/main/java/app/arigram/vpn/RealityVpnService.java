@@ -102,12 +102,16 @@ public final class RealityVpnService extends VpnService {
         automatic = BuildConfig.ARIVPN_EXPERIMENTAL_ALWAYS_ON && intent.getBooleanExtra("automatic", false);
         intent.removeExtra("profile");
         publish("STARTING", "");
-        worker.execute(() -> start(profile, origin, routing));
+        int mtu = intent.getIntExtra("mtu", TunnelOptions.DEFAULT_MTU);
+        String resolver = intent.getStringExtra("resolver");
+        String zones = intent.getStringExtra("zones");
+        worker.execute(() -> start(profile, origin, routing, mtu, resolver, zones));
         return START_NOT_STICKY;
     }
 
-    private void start(String profile, String origin, String routing) {
+    private void start(String profile, String origin, String routing, int mtu, String resolver, String zones) {
         try {
+            TunnelOptions options = TunnelOptions.parse(mtu, resolver, zones);
             VpnSubscription subscription = VpnSubscription.parse(profile);
             if (subscription.nodes.size() != 1 || subscription.isExpired(System.currentTimeMillis() / 1000)) {
                 throw new VpnInputException(VpnInputException.Code.EXPIRED);
@@ -123,9 +127,10 @@ public final class RealityVpnService extends VpnService {
             LibXray.registerListenerController(listener);
             LibXray.setDNS(dialer, bootstrap);
             if (stopping.get()) return;
-            Builder builder = new Builder().setSession("AriVPN · " + node.name).setMtu(1500)
+            Builder builder = new Builder().setSession("AriVPN · " + node.name).setMtu(options.mtu)
                     .addAddress("10.73.0.1", 30).addAddress("fd66:6172:6900::1", 126)
-                    .addRoute("0.0.0.0", 0).addRoute("::", 0).addDnsServer("10.73.0.2");
+                    .addRoute("0.0.0.0", 0).addRoute("::", 0).addDnsServer("10.73.0.2")
+                    .addDnsServer("fd66:6172:6900::2");
             try {
                 VpnRoutingPolicy.decode(routing).apply(getPackageName(), new VpnRoutingPolicy.Routes() {
                     public void include(String name) throws Exception { builder.addAllowedApplication(name); }
@@ -134,7 +139,7 @@ public final class RealityVpnService extends VpnService {
             } catch (Exception e) { throw new VpnInputException(VpnInputException.Code.ROUTING_UNAVAILABLE); }
             tun = builder.establish();
             if (tun == null || tun.getFd() < 0) throw new VpnInputException(VpnInputException.Code.ENGINE_UNAVAILABLE);
-            String config = VpnXrayConfig.protectedTun(subscription, node.id, tun.getFd(), System.currentTimeMillis() / 1000);
+            String config = VpnXrayConfig.protectedTun(subscription, node.id, tun.getFd(), System.currentTimeMillis() / 1000, options);
             JsonObject payload = new JsonObject(); payload.addProperty("xrayJson", config);
             nativeAttempted = true;
             lifecycle.nativeAttempted();
@@ -249,7 +254,7 @@ public final class RealityVpnService extends VpnService {
                 : new Intent(this, RealityVpnService.class).setAction(STOP);
         PendingIntent stop = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        Notification notification = builder.setSmallIcon(R.drawable.ic_arivpn).setContentTitle("AriVPN")
+        Notification notification = builder.setSmallIcon(R.drawable.ic_arivpn).setContentTitle(nodeName == null || nodeName.isEmpty() ? "AriVPN" : "AriVPN · " + nodeName)
                 .setContentText(status).setOngoing(true).setContentIntent(open)
                 .addAction(new Notification.Action.Builder(null, "Отключить", stop).build()).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);

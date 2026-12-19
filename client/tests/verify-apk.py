@@ -75,7 +75,7 @@ def main():
     aapt = args.build_tools / "aapt2"
     badging = output(aapt, "dump", "badging", args.apk)
     package_info = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
-    allowed_packages = {"app.arigram.vpn.debug.alwayson"} if args.experimental_always_on else {"app.arigram.vpn", "app.arigram.vpn.debug", "app.arigram.vpn.lab", "app.arigram.vpn.lab023"}
+    allowed_packages = {"app.arigram.vpn.debug.alwayson"} if args.experimental_always_on else {"app.arigram.vpn", "app.arigram.vpn.debug", "app.arigram.vpn.lab", "app.arigram.vpn.lab023", "app.arigram.vpn.lab024"}
     if not package_info or package_info[1] not in allowed_packages:
         raise ValueError("Not a standalone AriVPN APK")
     if args.package and package_info[1] != args.package:
@@ -85,7 +85,7 @@ def main():
     if package_info[3] != args.version:
         raise ValueError("Unexpected artifact version")
     manifest = output(aapt, "dump", "xmltree", "--file", "AndroidManifest.xml", args.apk)
-    if package_info[1] in {"app.arigram.vpn.lab", "app.arigram.vpn.lab023"} and not re.search(r':debuggable\([^)]*\)=true', manifest):
+    if package_info[1] in {"app.arigram.vpn.lab", "app.arigram.vpn.lab023", "app.arigram.vpn.lab024"} and not re.search(r':debuggable\([^)]*\)=true', manifest):
         raise ValueError("Lab build must be marked debuggable")
     expected = "true" if args.experimental_always_on else "false"
     service_opt_ins = re.findall(r'="android\.net\.VpnService\.SUPPORTS_ALWAYS_ON"[^\n]*\n[^\n]*:value\([^)]*\)=(true|false)', manifest)
@@ -125,7 +125,7 @@ def main():
         for name in classes:
             if ("Lapp/arigram/vpn/" + name + ";").encode() not in dex:
                 raise ValueError("Required application class absent from DEX")
-        if package_info[1] in {"app.arigram.vpn.lab", "app.arigram.vpn.lab023"}:
+        if package_info[1] in {"app.arigram.vpn.lab", "app.arigram.vpn.lab023", "app.arigram.vpn.lab024"}:
             for marker in (b"streaming", b"application/vnd.arivpn.orbit.streaming+json", b"minecraft", b"microsoft", b"application/vnd.arivpn.orbit.games+json",
                            args.expected_certificate.encode()):
                 if marker not in dex:

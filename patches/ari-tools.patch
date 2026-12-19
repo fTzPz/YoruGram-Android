@@ -1,0 +1,1142 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriEmergency.java b/TMessagesProj/src/main/java/org/telegram/ui/AriEmergency.java
+new file mode 100644
+index 0000000..d37760f
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriEmergency.java
+@@ -0,0 +1,20 @@
++package org.telegram.ui;
++
++import java.text.Normalizer;
++import java.util.Locale;
++import java.util.regex.Pattern;
++
++/** Local text only. No account lookup or outbound network. */
++final class AriEmergency {
++    private static final Pattern THREAT = Pattern.compile(
++            "(?:солью|выложу|опубликую|разошлю|покажу всем|раскрою|leak|expose|publish|send everyone)"
++            + ".{0,70}(?:адрес|фото|номер|паспорт|переписк|данные|видео|address|phone|photo|picture|video|messages)"
++            + "|(?:задоксю|задоксшу|я тебя найду|i will dox|i'll dox|i will kill you|я тебя убью)"
++            + "|(?:заплати|переведи деньги|pay me|send money).{0,45}(?:иначе|или я|or else|or i)", Pattern.DOTALL);
++    static boolean risk(String input) {
++        if (input == null || input.length() > 4000) return false;
++        String text = Normalizer.normalize(input, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT)
++                .replaceAll("\\p{Cf}", "").replaceAll("[\\s\\p{Z}]+", " ");
++        return THREAT.matcher(text).find();
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+index 0894d8e..2d800c8 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriGuardActivity.java
+@@ -112,6 +112,7 @@ final class AriGuardActivity extends BaseFragment {
+     }
+ 
+     static CharSequence describeMessage(String text) {
++        if (AriEmergency.risk(text)) return getString(R.string.ari_threat);
+         return describeMessage(AriGuardMessage.inspect(text));
+     }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriMedia.java b/TMessagesProj/src/main/java/org/telegram/ui/AriMedia.java
+new file mode 100644
+index 0000000..ae7eef8
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriMedia.java
+@@ -0,0 +1,68 @@
++package org.telegram.ui;
++
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.media.MediaCodecInfo;
++import android.media.MediaCodecList;
++import org.telegram.messenger.ApplicationLoader;
++import org.telegram.messenger.ChatObject;
++import org.telegram.messenger.DialogObject;
++import org.telegram.messenger.MessageObject;
++import org.telegram.messenger.MessagesController;
++import org.telegram.messenger.R;
++import org.telegram.messenger.SharedConfig;
++
++/** Additional per-account gates. Telegram's own data-saving policy still applies. */
++public final class AriMedia {
++    private static SharedPreferences prefs(int account) {
++        return ApplicationLoader.applicationContext.getSharedPreferences("ari_media_" + account, 0);
++    }
++
++    public static boolean allow(MessageObject message) {
++        if (message == null) return false;
++        long dialog = message.getDialogId();
++        int account = message.currentAccount;
++        if (DialogObject.isUserDialog(dialog) || DialogObject.isEncryptedDialog(dialog) || dialog == 0) {
++            return prefs(account).getBoolean("direct", false);
++        }
++        boolean channel = ChatObject.isChannelAndNotMegaGroup(MessagesController.getInstance(account).getChat(-dialog));
++        return prefs(account).getBoolean(channel ? "channel" : "group", true);
++    }
++
++    public static boolean automatic(MessageObject message) {
++        return SharedConfig.isAutoplayVideo() && allow(message);
++    }
++
++    static void configure(Context context, int account) {
++        SharedPreferences store = prefs(account);
++        String[] keys = {"direct", "group", "channel", "pause"};
++        String[] labels = {context.getString(R.string.ari_media_direct), context.getString(R.string.ari_media_group),
++                context.getString(R.string.ari_media_channel), context.getString(R.string.ari_media_pause)};
++        boolean[] flags = new boolean[keys.length];
++        for (int i = 0; i < flags.length; ++i) flags[i] = store.getBoolean(keys[i], i != 0);
++        new android.app.AlertDialog.Builder(context).setTitle(R.string.ari_media)
++                .setMultiChoiceItems(labels, flags, (d, i, enabled) -> flags[i] = enabled)
++                .setPositiveButton(android.R.string.ok, (d, which) -> {
++                    SharedPreferences.Editor editor = store.edit();
++                    for (int i = 0; i < flags.length; ++i) editor.putBoolean(keys[i], flags[i]);
++                    editor.apply();
++                }).setNegativeButton(android.R.string.cancel, null).show();
++    }
++
++    static boolean pauseOnExit(int account) { return prefs(account).getBoolean("pause", true); }
++
++    static boolean supportsAvc(int width, int height) {
++        try {
++            for (MediaCodecInfo codec : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
++                if (!codec.isEncoder()) continue;
++                for (String type : codec.getSupportedTypes()) {
++                    if ("video/avc".equalsIgnoreCase(type) && codec.getCapabilitiesForType(type)
++                            .getVideoCapabilities().isSizeSupported(width, height)) return true;
++                }
++            }
++        } catch (RuntimeException unavailable) {
++            return false;
++        }
++        return false;
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriPalette.java b/TMessagesProj/src/main/java/org/telegram/ui/AriPalette.java
+new file mode 100644
+index 0000000..2898a69
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriPalette.java
+@@ -0,0 +1,46 @@
++package org.telegram.ui;
++
++import java.util.Locale;
++
++final class AriPalette {
++    static final String DEFAULT = "ARI1\n#8656E3\n#171421\n#47336D\n";
++    final int accent, surface, bubble;
++
++    AriPalette(String input) {
++        if (input == null || input.length()!=29 || !input.matches("ARI1\n(#[a-fA-F0-9]{6}\n){3}"))
++            throw new IllegalArgumentException("Invalid palette");
++        accent = read(input, 6);
++        surface = read(input, 14);
++        bubble = read(input, 22);
++    }
++
++    private static int read(String input, int start) {
++        return 0xff000000 | Integer.parseInt(input.substring(start, start+6), 16);
++    }
++
++    private static double channel(int value) {
++        double c = (value & 255) / 255.0;
++        return c <= .04045 ? c / 12.92 : Math.pow((c+.055)/1.055, 2.4);
++    }
++
++    static int ink(int color) {
++        double y = .2126 * channel(color >> 16) + .7152 * channel(color >> 8) + .0722 * channel(color);
++        return y > .179 ? 0xff000000 : 0xffffffff;
++    }
++
++    static String hex(int color) {
++        return String.format(Locale.ROOT, "#%06X", color & 0xffffff);
++    }
++
++    String serialize() {
++        return "ARI1\n"+hex(accent)+"\n"+hex(surface)+"\n"+hex(bubble)+"\n";
++    }
++
++    String android() {
++        return "windowBackgroundWhite="+surface+"\nwindowBackgroundWhiteBlackText="+ink(surface)
++                +"\nactionBarDefault="+accent+"\nactionBarDefaultTitle="+ink(accent)
++                +"\nactionBarDefaultIcon="+ink(accent)+"\nchat_outBubble="+bubble
++                +"\nchat_messageTextOut="+ink(bubble)+"\nchat_inBubble="+surface
++                +"\nchat_messageTextIn="+ink(surface)+"\n";
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java
+index df54f2c..43b5f0f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriPrivacyActivity.java
+@@ -57,6 +57,9 @@ final class AriPrivacyActivity extends BaseFragment {
+                 Toast.makeText(context, R.string.arigram_privacy_permissions_unavailable, Toast.LENGTH_SHORT).show();
+             }
+         });
++        addRow(rows, R.string.ari_vault, vault::menu);
++        addRow(rows, R.string.ari_media, () -> AriMedia.configure(context, currentAccount));
++        addRow(rows, R.string.ari_palette, palette::open);
+         addRow(rows, R.string.ari_amoled, () -> AriGramSettings.applyTheme(context, true));
+         addRow(rows, R.string.ari_violet, () -> AriGramSettings.applyTheme(context, false));
+         addRow(rows, R.string.ari_local_appearance, () -> presentAccountFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)));
+@@ -76,6 +79,20 @@ final class AriPrivacyActivity extends BaseFragment {
+         return fragmentView;
+     }
+ 
++    private final AriThemeDialog palette = new AriThemeDialog(this);
++    private final AriVaultDialog vault = new AriVaultDialog(this);
++
++    @Override
++    public void onActivityResultFragment(int code, int result, Intent data) {
++        if (!palette.result(code, result, data) && !vault.result(code, result, data)) super.onActivityResultFragment(code, result, data);
++    }
++
++    @Override
++    public void onFragmentDestroy() {
++        vault.clear();
++        super.onFragmentDestroy();
++    }
++
+     @Override
+     public void onResume() {
+         super.onResume();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriQuality.java b/TMessagesProj/src/main/java/org/telegram/ui/AriQuality.java
+new file mode 100644
+index 0000000..e685c52
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriQuality.java
+@@ -0,0 +1,31 @@
++package org.telegram.ui;
++
++import java.util.ArrayList;
++
++/** Inputs and outputs are encoded pixel dimensions, before display rotation. */
++final class AriQuality {
++    interface Encoder { boolean supports(int width, int height); }
++    static int[] dimensions(int width, int height, int cap) {
++        int longest = Math.max(width, height);
++        if (longest <= cap) return new int[]{width, height};
++        return new int[]{aligned(width, cap, longest), aligned(height, cap, longest)};
++    }
++    private static int aligned(int side, int cap, int longest) {
++        return (int) ((long) side * cap / longest / 4) * 4;
++    }
++    static int[] levels(int width, int height, Encoder codec) {
++        int longest = Math.max(width, height);
++        ArrayList<Integer> supported = new ArrayList<>();
++        for (int cap : new int[]{480, 854, 1280, 1920, 2560, 3840, 7680}) {
++            if (cap >= longest) break;
++            int[] size = dimensions(width, height, cap);
++            if (size[0] > 0 && size[1] > 0 && codec.supports(size[0], size[1])) supported.add(cap);
++        }
++        // Source dimensions do not imply encoder support. Only offer editable high resolutions
++        // after checking the device. An untouched file can always use the document picker.
++        if (supported.isEmpty() || codec.supports(width, height)) supported.add(longest);
++        int[] levels = new int[supported.size()];
++        for (int i = 0; i < levels.length; i++) levels[i] = supported.get(i);
++        return levels;
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriSearch.java b/TMessagesProj/src/main/java/org/telegram/ui/AriSearch.java
+new file mode 100644
+index 0000000..09d3d5e
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriSearch.java
+@@ -0,0 +1,35 @@
++package org.telegram.ui;
++
++import java.text.Normalizer;
++import java.util.List;
++import java.util.Locale;
++
++final class AriSearch {
++    private static String fold(String text) {
++        return Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace('ё', 'е');
++    }
++    static boolean matches(long id, boolean marked, String note, List<String> versions, String query) {
++        if (query == null || query.trim().isEmpty()) return true;
++        if (query.length() > 96) return false;
++        String terms = fold(query.trim());
++        String memo = fold(note);
++        StringBuilder all = new StringBuilder(memo);
++        boolean risk = false;
++        for (String version : versions) {
++            all.append('\n').append(fold(version));
++            if (!risk && terms.contains("is:risk")) risk |= AriEmergency.risk(version);
++        }
++        String text = all.toString();
++        for (String term : terms.split("[\\s\\p{Z}]+")) {
++            if (term.equals("is:marked")) { if (!marked) return false; }
++            else if (term.equals("is:link")) {
++                if (!text.contains("https://") && !text.contains("http://") && !text.contains("t.me/")) return false;
++            } else if (term.equals("is:risk")) { if (!risk) return false; }
++            else if (term.startsWith("id:")) { if (!term.substring(3).equals(Long.toString(id))) return false; }
++            else if (term.startsWith("note:")) {
++                if (term.length() == 5 || !memo.contains(term.substring(5))) return false;
++            } else if (!text.contains(term)) return false;
++        }
++        return true;
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriThemeDialog.java b/TMessagesProj/src/main/java/org/telegram/ui/AriThemeDialog.java
+new file mode 100644
+index 0000000..d6d9673
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriThemeDialog.java
+@@ -0,0 +1,141 @@
++package org.telegram.ui;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.content.Intent;
++import android.net.Uri;
++import android.text.Editable;
++import android.text.InputFilter;
++import android.text.TextWatcher;
++import android.widget.EditText;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++import android.widget.Toast;
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.InputStream;
++import java.nio.charset.StandardCharsets;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import org.telegram.messenger.R;
++import org.telegram.ui.ActionBar.BaseFragment;
++import org.telegram.ui.ActionBar.Theme;
++
++/** Only the ARI1 color tuple is imported. A selected document never reaches the theme loader. */
++final class AriThemeDialog {
++    private static final int IMPORT = 7153;
++    private static final ExecutorService io = Executors.newSingleThreadExecutor();
++    private final BaseFragment host;
++
++    AriThemeDialog(BaseFragment host) { this.host = host; }
++
++    private void failure(Activity a) {
++        if (host.getParentActivity() == a)
++            Toast.makeText(a, R.string.arigram_theme_failed, Toast.LENGTH_LONG).show();
++    }
++
++    void open() {
++        Activity a = host.getParentActivity();
++        if (a == null) return;
++        String preset = a.getSharedPreferences("ari_palette", 0).getString("last", AriPalette.DEFAULT);
++        try { edit(a, new AriPalette(preset)); }
++        catch (IllegalArgumentException e) { edit(a, new AriPalette(AriPalette.DEFAULT)); }
++    }
++
++    private void edit(Activity a, AriPalette palette) {
++        int pad = (int) (18 * a.getResources().getDisplayMetrics().density);
++        LinearLayout form = new LinearLayout(a);
++        form.setOrientation(LinearLayout.VERTICAL);
++        form.setPadding(pad, pad/2, pad, 0);
++        EditText[] fields = new EditText[3];
++        int[] values = {palette.accent, palette.surface, palette.bubble};
++        int[] labels = {R.string.ari_accent, R.string.ari_surface, R.string.ari_bubble};
++        TextView[] sample = new TextView[3];
++        for (int i = 0; i < fields.length; i++) {
++            sample[i] = new TextView(a);
++            sample[i].setPadding(pad, pad/3, pad, pad/3);
++            sample[i].setText(labels[i]);
++            form.addView(sample[i]);
++            fields[i] = new EditText(a);
++            fields[i].setSingleLine(true);
++            fields[i].setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
++            fields[i].setText(AriPalette.hex(values[i]));
++            fields[i].setContentDescription(a.getString(labels[i]));
++            form.addView(fields[i]);
++        }
++        android.widget.ScrollView scroll = new android.widget.ScrollView(a);
++        scroll.addView(form);
++        AlertDialog dialog = new AlertDialog.Builder(a).setTitle("AriThemes").setView(scroll)
++                .setPositiveButton(android.R.string.ok, (d, n) -> apply(a, parse(fields)))
++                .setNegativeButton(android.R.string.cancel, null)
++                .setNeutralButton(R.string.ari_import, (d, n) -> {
++                    try {
++                        host.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
++                                .setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), IMPORT);
++                    } catch (RuntimeException error) { failure(a); }
++                }).show();
++        TextWatcher watch = new TextWatcher() {
++            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
++            public void onTextChanged(CharSequence s, int start, int before, int count) {}
++            public void afterTextChanged(Editable s) {
++                try {
++                    AriPalette p = parse(fields);
++                    int[] colors = {p.accent, p.surface, p.bubble};
++                    for (int i=0; i<3; i++) {
++                        sample[i].setBackgroundColor(colors[i]);
++                        sample[i].setTextColor(AriPalette.ink(colors[i]));
++                    }
++                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
++                } catch (IllegalArgumentException e) {
++                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
++                }
++            }
++        };
++        for (EditText field : fields) field.addTextChangedListener(watch);
++        watch.afterTextChanged(null);
++    }
++
++    private AriPalette parse(EditText[] f) {
++        return new AriPalette("ARI1\n"+f[0].getText()+"\n"+f[1].getText()+"\n"+f[2].getText()+"\n");
++    }
++
++    private void apply(Activity a, AriPalette palette) {
++        File file = null;
++        try {
++            file = File.createTempFile("ari-palette-", ".attheme", a.getCacheDir());
++            try (FileOutputStream stream = new FileOutputStream(file)) {
++                stream.write(palette.android().getBytes(StandardCharsets.US_ASCII));
++            }
++            if (Theme.applyThemeFile(file, "AriGram Custom.attheme", null, false) != null) {
++                a.getSharedPreferences("ari_palette", 0).edit().putString("last", palette.serialize()).apply();
++                return;
++            }
++        } catch (Exception e) {
++            // A corrupted document cannot change preferences.
++        } finally { if (file != null) file.delete(); }
++        failure(a);
++    }
++
++    boolean result(int code, int result, Intent data) {
++        if (code != IMPORT) return false;
++        Activity a = host.getParentActivity();
++        if (a == null || result != Activity.RESULT_OK) return true;
++        Uri uri = data == null ? null : data.getData();
++        if (uri == null || !"content".equals(uri.getScheme())) { failure(a); return true; }
++        io.execute(() -> {
++            try (InputStream input = a.getContentResolver().openInputStream(uri)) {
++                byte[] bytes = new byte[30];
++                int n = 0;
++                while (n < bytes.length) {
++                    int count = input.read(bytes,n,bytes.length-n);
++                    if (count < 0) break;
++                    if (count == 0) throw new java.io.IOException();
++                    n += count;
++                }
++                AriPalette palette = new AriPalette(new String(bytes, 0, n, StandardCharsets.US_ASCII));
++                a.runOnUiThread(() -> { if (host.getParentActivity() == a) edit(a, palette); });
++            } catch (Exception e) { a.runOnUiThread(() -> failure(a)); }
++        });
++        return true;
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriVault.java b/TMessagesProj/src/main/java/org/telegram/ui/AriVault.java
+new file mode 100644
+index 0000000..33fa76c
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriVault.java
+@@ -0,0 +1,56 @@
++package org.telegram.ui;
++
++import java.nio.ByteBuffer;
++import java.nio.charset.StandardCharsets;
++import java.security.GeneralSecurityException;
++import java.security.SecureRandom;
++import java.util.Arrays;
++import javax.crypto.Cipher;
++import javax.crypto.SecretKeyFactory;
++import javax.crypto.spec.GCMParameterSpec;
++import javax.crypto.spec.PBEKeySpec;
++import javax.crypto.spec.SecretKeySpec;
++
++/** Single portable text record. The format is fixed, including the KDF cost. */
++final class AriVault {
++    static final int LIMIT = 65536;
++    private static final byte[] MAGIC = {'A','R','V','1'};
++    private static final SecureRandom RNG = new SecureRandom();
++
++    private static Cipher cipher(int mode, char[] pass, byte[] salt, byte[] iv) throws GeneralSecurityException {
++        if (pass.length < 12 || pass.length > 128) throw new GeneralSecurityException();
++        PBEKeySpec params = new PBEKeySpec(pass, salt, 600000, 256);
++        try {
++            byte[] key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(params).getEncoded();
++            try {
++                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
++                c.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
++                c.updateAAD(MAGIC);
++                return c;
++            } finally { Arrays.fill(key, (byte) 0); }
++        } finally { params.clearPassword(); }
++    }
++
++    static byte[] seal(String text, char[] pass) throws GeneralSecurityException {
++        byte[] plain = text.getBytes(StandardCharsets.UTF_8);
++        try {
++            if (plain.length == 0 || plain.length > LIMIT) throw new GeneralSecurityException();
++            byte[] salt = new byte[16], iv = new byte[12];
++            RNG.nextBytes(salt);
++            RNG.nextBytes(iv);
++            byte[] encrypted = cipher(Cipher.ENCRYPT_MODE, pass, salt, iv).doFinal(plain);
++            return ByteBuffer.allocate(32 + encrypted.length).put(MAGIC).put(salt).put(iv).put(encrypted).array();
++        } finally { Arrays.fill(plain, (byte) 0); }
++    }
++
++    static String open(byte[] file, char[] pass) throws GeneralSecurityException {
++        if (file.length <= 48 || file.length > LIMIT + 48) throw new GeneralSecurityException();
++        ByteBuffer data = ByteBuffer.wrap(file);
++        byte[] version = new byte[4], salt = new byte[16], iv = new byte[12];
++        data.get(version).get(salt).get(iv);
++        if (!Arrays.equals(version, MAGIC)) throw new GeneralSecurityException();
++        byte[] plain = cipher(Cipher.DECRYPT_MODE, pass, salt, iv).doFinal(file, 32, file.length - 32);
++        try { return new String(plain, StandardCharsets.UTF_8); }
++        finally { Arrays.fill(plain, (byte) 0); }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/AriVaultDialog.java b/TMessagesProj/src/main/java/org/telegram/ui/AriVaultDialog.java
+new file mode 100644
+index 0000000..6315980
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/ui/AriVaultDialog.java
+@@ -0,0 +1,148 @@
++package org.telegram.ui;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.content.Intent;
++import android.net.Uri;
++import android.os.Build;
++import android.text.InputFilter;
++import android.text.InputType;
++import android.view.WindowManager;
++import android.widget.EditText;
++import android.widget.LinearLayout;
++import android.widget.Toast;
++import java.io.ByteArrayOutputStream;
++import java.io.InputStream;
++import java.io.OutputStream;
++import java.util.Arrays;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import org.telegram.messenger.R;
++import org.telegram.ui.ActionBar.BaseFragment;
++
++/** File access only after a document picker grant. Never requests a photo, chat or clipboard. */
++final class AriVaultDialog {
++    private static final int SAVE = 7151, OPEN = 7152;
++    private static final ExecutorService worker = Executors.newSingleThreadExecutor();
++    private final BaseFragment host;
++    private byte[] pending;
++    private boolean busy;
++    private int generation;
++
++    AriVaultDialog(BaseFragment host) { this.host = host; }
++
++    void clear() { pending = null; generation++; busy = false; }
++
++    void menu() {
++        Activity a = host.getParentActivity();
++        if (a == null || busy) return;
++        new AlertDialog.Builder(a).setTitle("AriVault").setItems(
++                new String[]{a.getString(R.string.ari_vault_new), a.getString(R.string.ari_vault_open)},
++                (d, i) -> {
++                    if (i == 0) edit("", null);
++                    else pick(new Intent(Intent.ACTION_OPEN_DOCUMENT), OPEN);
++                }).show();
++    }
++
++    private void pick(Intent intent, int code) {
++        try {
++            host.startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE)
++                    .setType("application/octet-stream"), code);
++        } catch (RuntimeException e) { clear(); failure(); }
++    }
++
++    private void failure() {
++        Activity a = host.getParentActivity();
++        if (a != null) Toast.makeText(a, R.string.ari_vault_error, Toast.LENGTH_LONG).show();
++    }
++
++    private EditText field(Activity a, int hint, int type, int max) {
++        EditText field = new EditText(a);
++        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | type);
++        field.setHint(hint);
++        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
++        field.setSaveEnabled(false);
++        if (Build.VERSION.SDK_INT >= 26) {
++            field.setImportantForAutofill(EditText.IMPORTANT_FOR_AUTOFILL_NO);
++            field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
++        }
++        return field;
++    }
++
++    void edit(String initial, Uri source) {
++        Activity a = host.getParentActivity();
++        if (a == null || busy) return;
++        if (Build.VERSION.SDK_INT < 26) { failure(); return; }
++        LinearLayout form = new LinearLayout(a);
++        form.setOrientation(LinearLayout.VERTICAL);
++        int pad = (int)(20 * a.getResources().getDisplayMetrics().density);
++        form.setPadding(pad, pad, pad, 0);
++        EditText text = field(a, R.string.ari_vault_new, InputType.TYPE_TEXT_FLAG_MULTI_LINE, 16384);
++        text.setMaxLines(8);
++        text.setText(initial);
++        if (source == null) form.addView(text);
++        EditText password = field(a, R.string.ari_vault_pass, InputType.TYPE_TEXT_VARIATION_PASSWORD, 128);
++        form.addView(password);
++        AlertDialog dialog = new AlertDialog.Builder(a).setTitle("AriVault").setView(form)
++                .setMessage(R.string.ari_vault_info).setNegativeButton(android.R.string.cancel, null)
++                .setPositiveButton(source == null ? R.string.ari_vault_save : R.string.ari_vault_open, null).create();
++        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
++        dialog.setOnDismissListener(d -> { text.setText(""); password.setText(""); });
++        dialog.show();
++        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
++            if (busy || password.length() < 12 || (source == null && text.length() == 0)) { failure(); return; }
++            char[] pass = new char[password.length()];
++            password.getText().getChars(0, pass.length, pass, 0);
++            String content = text.getText().toString();
++            busy = true;
++            int request = ++generation;
++            dialog.dismiss();
++            worker.execute(() -> {
++                try {
++                    byte[] sealed = source == null ? AriVault.seal(content, pass) : null;
++                    String plain = source != null ? AriVault.open(read(a, source), pass) : null;
++                    a.runOnUiThread(() -> {
++                        if (request != generation || host.getParentActivity() != a) return;
++                        busy = false;
++                        if (sealed != null) {
++                            pending = sealed;
++                            pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).putExtra(Intent.EXTRA_TITLE, "AriGram.arivault"), SAVE);
++                        } else if (plain.length() <= 16384) edit(plain, null);
++                        else failure();
++                    });
++                } catch (Exception e) {
++                    a.runOnUiThread(() -> { if (request == generation) { busy = false; failure(); } });
++                } finally { Arrays.fill(pass, '\0'); }
++            });
++        });
++    }
++
++    private byte[] read(Activity a, Uri uri) throws Exception {
++        try (InputStream input = a.getContentResolver().openInputStream(uri)) {
++            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
++            byte[] block = new byte[4096];
++            for (int n; (n = input.read(block)) > 0;) {
++                if (bytes.size() + n > AriVault.LIMIT + 48) throw new java.io.IOException();
++                bytes.write(block, 0, n);
++            }
++            return bytes.toByteArray();
++        }
++    }
++
++    boolean result(int code, int result, Intent data) {
++        if (code != SAVE && code != OPEN) return false;
++        Activity a = host.getParentActivity();
++        byte[] payload = pending;
++        pending = null;
++        Uri uri = data == null ? null : data.getData();
++        if (a == null || result != Activity.RESULT_OK || uri == null) return true;
++        if (!"content".equals(uri.getScheme())) { failure(); return true; }
++        if (code == OPEN) edit("", uri);
++        else if (payload != null) worker.execute(() -> {
++            try (OutputStream output = a.getContentResolver().openOutputStream(uri, "wt")) {
++                output.write(payload);
++            } catch (Exception e) { a.runOnUiThread(this::failure); }
++        });
++        return true;
++    }
++}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+index 5dc090f..ccd659b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+@@ -8220,7 +8220,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+                             } else if (documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO) {
+                                 photoImage.setNeedsQualityThumb(true);
+                                 photoImage.setShouldGenerateQualityThumb(true);
+-                                if (!isSmallImage && !currentMessageObject.isHiddenSensitive() && (documentCover == null || currentMessageObject.isLivePhoto()) && SharedConfig.isAutoplayVideo() && !currentMessageObject.isRepostPreview && (!currentMessageObject.hasMediaSpoilers() || currentMessageObject.isMediaSpoilersRevealed || currentMessageObject.revealingMediaSpoilers) && (
++                                if (!isSmallImage && !currentMessageObject.isHiddenSensitive() && (documentCover == null || currentMessageObject.isLivePhoto()) && org.telegram.ui.AriMedia.automatic(currentMessageObject) && !currentMessageObject.isRepostPreview && (!currentMessageObject.hasMediaSpoilers() || currentMessageObject.isMediaSpoilersRevealed || currentMessageObject.revealingMediaSpoilers) && (
+                                     (currentMessageObject.mediaExists || currentMessageObject.attachPathExists) ||
+                                     messageObject.canStreamVideo() && DownloadController.getInstance(currentAccount).canDownloadMedia(currentMessageObject)
+                                 )) {
+@@ -8648,10 +8648,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+ 
+                 photoImage.setAllowDecodeSingleFrame(true);
+                 if (messageObject.isVideo()) {
+-                    photoImage.setAllowStartAnimation(true);
++                    photoImage.setAllowStartAnimation(org.telegram.ui.AriMedia.automatic(messageObject));
+                 } else if (messageObject.isRoundVideo()) {
+                     MessageObject playingMessage = MediaController.getInstance().getPlayingMessageObject();
+-                    photoImage.setAllowStartAnimation(playingMessage == null || !playingMessage.isRoundVideo());
++                    photoImage.setAllowStartAnimation(org.telegram.ui.AriMedia.allow(messageObject) && (playingMessage == null || !playingMessage.isRoundVideo()));
+                 } else {
+                     photoImage.setAllowStartAnimation(messageObject.gifState == 0);
+                 }
+@@ -9660,7 +9660,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+                         currentPhotoObjectThumb.size = -1;
+                     }
+ 
+-                    if (!currentMessageObject.isHiddenSensitive() && SharedConfig.isAutoplayVideo() && (!currentMessageObject.hasVideoCover() || currentMessageObject.isLivePhoto()) && !currentMessageObject.isRepostPreview && (!currentMessageObject.hasMediaSpoilers() || currentMessageObject.isMediaSpoilersRevealed || currentMessageObject.revealingMediaSpoilers) && (messageObject.type == MessageObject.TYPE_VIDEO /*|| messageObject.type == MessageObject.TYPE_STORY && messageObject.getDocument() != null*/) && !messageObject.needDrawBluredPreview() &&
++                    if (!currentMessageObject.isHiddenSensitive() && org.telegram.ui.AriMedia.automatic(currentMessageObject) && (!currentMessageObject.hasVideoCover() || currentMessageObject.isLivePhoto()) && !currentMessageObject.isRepostPreview && (!currentMessageObject.hasMediaSpoilers() || currentMessageObject.isMediaSpoilersRevealed || currentMessageObject.revealingMediaSpoilers) && (messageObject.type == MessageObject.TYPE_VIDEO /*|| messageObject.type == MessageObject.TYPE_STORY && messageObject.getDocument() != null*/) && !messageObject.needDrawBluredPreview() &&
+                             ((currentMessageObject.mediaExists || currentMessageObject.attachPathExists) || messageObject.canStreamVideo() && DownloadController.getInstance(currentAccount).canDownloadMedia(currentMessageObject))
+                     ) {
+                         if (currentPosition != null) {
+@@ -10569,6 +10569,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+     }
+ 
+     public void checkVideoPlayback(boolean allowStart, Bitmap thumb) {
++        if ((currentMessageObject.isRoundVideo() || currentMessageObject.isVideo())
++                && !org.telegram.ui.AriMedia.allow(currentMessageObject)) {
++            photoImage.setAllowStartAnimation(false);
++            photoImage.stopAnimation();
++            return;
++        }
+         if (currentMessageObject.isVideo()) {
+             if (MediaController.getInstance().isPlayingMessage(currentMessageObject)) {
+                 photoImage.setAllowStartAnimation(false);
+@@ -15250,7 +15256,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+                     photoImage.setAllowStartAnimation(true);
+                     photoImage.startAnimation();
+                     autoPlayingMedia = true;
+-                } else if (!isSmallImage && !currentMessageObject.isHiddenSensitive() && (!currentMessageObject.hasVideoCover() || currentMessageObject.isLivePhoto()) && SharedConfig.isAutoplayVideo() && !currentMessageObject.isRepostPreview && documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_RIGHT) != 0)) {
++                } else if (!isSmallImage && !currentMessageObject.isHiddenSensitive() && (!currentMessageObject.hasVideoCover() || currentMessageObject.isLivePhoto()) && org.telegram.ui.AriMedia.automatic(currentMessageObject) && !currentMessageObject.isRepostPreview && documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_RIGHT) != 0)) {
+                     animatingNoSound = 2;
+                     if (currentMessageObject.cachedQuality != null) {
+                         photoImage.setImage(ImageLocation.getForVideoPath(currentMessageObject.cachedQuality.uri.getPath()), ImageLoader.AUTOPLAY_FILTER, ImageLocation.getForObject(currentPhotoObject, photoParentObject), currentPhotoObject instanceof TLRPC.TL_photoStrippedSize || currentPhotoObject != null && "s".equals(currentPhotoObject.type) ? currentPhotoFilterThumb : currentPhotoFilter, ImageLocation.getForObject(currentPhotoObjectThumb, photoParentObject), currentPhotoFilterThumb, currentPhotoObjectThumbStripped, documentAttach.size, null, currentMessageObject, 0);
+@@ -22620,7 +22626,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+             if (
+                 (!isRoundVideo || !hasLinkPreview) &&
+                 (!currentMessageObject.needDrawBluredPreview() || !MediaController.getInstance().isPlayingMessage(currentMessageObject)) &&
+-                !(currentMessageObject.hasMediaSpoilers() && (!currentMessageObject.isMediaSpoilersRevealed || !currentMessageObject.revealingMediaSpoilers) && SharedConfig.isAutoplayVideo() && !currentMessageObject.isRepostPreview && currentMessagesGroup == null && (radialProgress.getIcon() == MediaActionDrawable.ICON_PLAY || radialProgress.getIcon() == MediaActionDrawable.ICON_NONE)) &&
++                !(currentMessageObject.hasMediaSpoilers() && (!currentMessageObject.isMediaSpoilersRevealed || !currentMessageObject.revealingMediaSpoilers) && org.telegram.ui.AriMedia.automatic(currentMessageObject) && !currentMessageObject.isRepostPreview && currentMessagesGroup == null && (radialProgress.getIcon() == MediaActionDrawable.ICON_PLAY || radialProgress.getIcon() == MediaActionDrawable.ICON_NONE)) &&
+                 !currentMessageObject.isHiddenSensitive()
+             ) {
+                 if (currentMessageObject.needDrawBluredPreview()) {
+@@ -22628,11 +22634,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+                 } else if (isRoundVideo && !on) {
+                     radialProgress.overrideCircleAlpha = .25f + .75f * (1f - getVideoTranscriptionProgress());
+                 }
+-                if (!currentMessageObject.isRoundOnce() && (!SharedConfig.isAutoplayVideo() || currentMessagesGroup != null) && currentMessageObject.hasMediaSpoilers() && !currentMessageObject.isMediaSpoilersRevealed && radialProgress.getIcon() == MediaActionDrawable.ICON_PLAY) {
++                if (!currentMessageObject.isRoundOnce() && (!org.telegram.ui.AriMedia.automatic(currentMessageObject) || currentMessagesGroup != null) && currentMessageObject.hasMediaSpoilers() && !currentMessageObject.isMediaSpoilersRevealed && radialProgress.getIcon() == MediaActionDrawable.ICON_PLAY) {
+                     canvas.saveLayerAlpha(radialProgress.getProgressRect(), (int) (mediaSpoilerRevealProgress * 0xFF), Canvas.ALL_SAVE_FLAG);
+                 }
+                 drawRadialProgress(canvas);
+-                if (!currentMessageObject.isRoundOnce() && (!SharedConfig.isAutoplayVideo() || currentMessagesGroup != null) && currentMessageObject.hasMediaSpoilers() && !currentMessageObject.isMediaSpoilersRevealed && radialProgress.getIcon() == MediaActionDrawable.ICON_PLAY) {
++                if (!currentMessageObject.isRoundOnce() && (!org.telegram.ui.AriMedia.automatic(currentMessageObject) || currentMessagesGroup != null) && currentMessageObject.hasMediaSpoilers() && !currentMessageObject.isMediaSpoilersRevealed && radialProgress.getIcon() == MediaActionDrawable.ICON_PLAY) {
+                     canvas.restore();
+                 }
+                 if (currentMessageObject.needDrawBluredPreview() || isRoundVideo && !on) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index 3c7ddac..a7c4397 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -3343,6 +3343,7 @@ public class ChatActivity extends BaseFragment implements
+     @Override
+     public void onFragmentDestroy() {
+         ariJournal.clear();
++        ariVault.clear();
+         super.onFragmentDestroy();
+         if (messageMetricsView != null) {
+             messageMetricsView.finish();
+@@ -21148,6 +21149,7 @@ public class ChatActivity extends BaseFragment implements
+ 
+     @Override
+     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
++        if (ariVault.result(requestCode, resultCode, data)) return;
+         if (resultCode == Activity.RESULT_OK) {
+             if (requestCode == 0 || requestCode == 2) {
+                 createChatAttachView();
+@@ -30885,6 +30887,11 @@ public class ChatActivity extends BaseFragment implements
+     @Override
+     public void onPause() {
+         super.onPause();
++        MessageObject ariPlaying = MediaController.getInstance().getPlayingMessageObject();
++        if (ariPlaying != null && ariPlaying.currentAccount == currentAccount && ariPlaying.getDialogId() == getDialogId()
++                && (ariPlaying.isVideo() || ariPlaying.isRoundVideo()) && AriMedia.pauseOnExit(currentAccount)) {
++            MediaController.getInstance().pauseMessage(ariPlaying);
++        }
+         scrolling = false;
+         if (scrimPopupWindow != null) {
+             scrimPopupWindow.setPauseNotifications(false);
+@@ -34297,6 +34304,7 @@ public class ChatActivity extends BaseFragment implements
+         MediaController.saveFile(path, getParentActivity(), messageObject.isVideo() ? 1 : 0, null, null);
+     }
+ 
++    private final AriVaultDialog ariVault = new AriVaultDialog(this);
+     private final LocalJournal ariJournal = new LocalJournal();
+     private long ariAccountId, ariDialogId;
+ 
+@@ -34359,18 +34367,37 @@ public class ChatActivity extends BaseFragment implements
+         showDialog(b.create());
+     }
+ 
+-    private void ariSearchJournal() {
++    private void ariSearchJournal() { ariSearchJournal(""); }
++
++    private void ariSearchJournal(String initial) {
+         if (!ariActive() || getParentActivity()==null) return;
+         android.widget.EditText query=new android.widget.EditText(getParentActivity());
+         query.setSaveEnabled(false);
++        query.setHint(getString(R.string.ari_search_hint));
+         query.setSingleLine(true);
+         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+         query.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(96)});
+-        showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider())
+-            .setTitle(getString(R.string.ari_local_search)).setView(query)
+-            .setPositiveButton(getString(R.string.Search),(a,k)->ariEntries(LocalJournal.ALL,query.getText().toString().trim()))
+-            .setNegativeButton(getString(R.string.Cancel),null).create());
++        query.setText(initial);
++        query.setSelection(query.length());
++        AlertDialog.Builder box=new AlertDialog.Builder(getParentActivity(),getResourceProvider())
++            .setTitle("AriSearch").setMessage(getString(R.string.ari_search_help)).setView(query)
++            .setPositiveButton(getString(R.string.Search),(a,k)->{
++                if (!ariActive()) return;
++                String term=query.getText().toString().trim();
++                ariJournal.rememberSearch(term);
++                ariEntries(LocalJournal.SEARCH,term);
++            }).setNegativeButton(getString(R.string.Cancel),null);
++        String[] recent=ariJournal.searches();
++        if (recent.length>0) box.setNeutralButton(getString(R.string.ari_queries),(a,k)->{
++            if (!ariActive() || getParentActivity()==null) return;
++            showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider())
++                .setTitle(getString(R.string.ari_queries))
++                .setItems(recent,(d,i)->{ if (ariActive()) ariSearchJournal(recent[i]); })
++                .setNegativeButton(getString(R.string.ari_clear_queries),(d,i)->ariJournal.clearSearches())
++                .create());
++        });
++        showDialog(box.create());
+     }
+ 
+     private boolean ariCanJump(long mid) {
+@@ -34559,9 +34586,18 @@ public class ChatActivity extends BaseFragment implements
+             }
+             case OPTION_ARIGRAM_INSPECT_MESSAGE: {
+                 if (canInspectMessageLocally(selectedObject, AriGuardMessage.MAX_LENGTH)) {
++                    final MessageObject inspected = selectedObject;
+                     showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                             .setTitle(getString(R.string.arigram_guard))
+-                            .setMessage(AriGuardActivity.describeMessage(selectedObject.messageOwner.message))
++                            .setMessage(AriGuardActivity.describeMessage(inspected.messageOwner.message))
++                            .setNegativeButton(getString(R.string.ari_vault), (dialog, button) -> {
++                                if (ariChatAllowed() && ariEligible(inspected) && messagesDict[0] != null
++                                        && messagesDict[0].get(inspected.getId()) == inspected) {
++                                    ariVault.edit("#" + inspected.getId() + " · " + new java.util.Date(inspected.messageOwner.date * 1000L)
++                                            + "\n" + inspected.messageOwner.message, null);
++                                }
++                            })
++                            .setNeutralButton(getString(R.string.SettingsDevices), (dialog, button) -> presentFragment(new SessionsActivity(0)))
+                             .setPositiveButton(getString(R.string.OK), null)
+                             .create());
+                 }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java
+index 16662ca..03e4501 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java
+@@ -3279,17 +3279,37 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
+                 });
+             }
+         } else if (id == compress) {
+-            if (parentAlert.editingMessageObject == null && parentAlert.baseFragment instanceof ChatActivity && ((ChatActivity) parentAlert.baseFragment).isInScheduleMode()) {
+-                AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) parentAlert.baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
+-                    parentAlert.applyCaption();
+-                    parentAlert.delegate.didPressedButton(4, true, notify, scheduleDate, 0, 0, parentAlert.isCaptionAbove(), false, 0);
+-                }, resourcesProvider);
+-            } else {
+-                AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), selectedPhotos.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
+-                    parentAlert.applyCaption();
+-                    parentAlert.delegate.didPressedButton(4, true, true, 0, 0, 0, parentAlert.isCaptionAbove(), false, payStars);
+-                });
+-            }
++            long bytes = 0;
++            boolean known = !selectedPhotos.isEmpty();
++            for (Object value : selectedPhotos.values()) {
++                if (!(value instanceof MediaController.PhotoEntry)) { known = false; break; }
++                MediaController.PhotoEntry entry = (MediaController.PhotoEntry) value;
++                if (entry.path == null || entry.imagePath != null || entry.editedInfo != null) { known = false; break; }
++                long length = new java.io.File(entry.path).length();
++                if (length <= 0) { known = false; break; }
++                bytes += length;
++            }
++            final java.util.ArrayList<Object> selection = new java.util.ArrayList<>(selectedPhotosOrder);
++            String summary = LocaleController.getString(known ? R.string.ari_original : R.string.ari_edited);
++            if (known) summary += "\n" + AndroidUtilities.formatFileSize(bytes);
++            new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), resourcesProvider)
++                    .setTitle(LocaleController.getString(R.string.SendAsFiles))
++                    .setMessage(summary)
++                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
++                    .setPositiveButton(LocaleController.getString(R.string.Send), (dialog, button) -> {
++                        if (!selection.equals(selectedPhotosOrder) || !isAttachedToWindow()) return;
++                        if (parentAlert.editingMessageObject == null && parentAlert.baseFragment instanceof ChatActivity && ((ChatActivity) parentAlert.baseFragment).isInScheduleMode()) {
++                            AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) parentAlert.baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
++                                parentAlert.applyCaption();
++                                parentAlert.delegate.didPressedButton(4, true, notify, scheduleDate, 0, 0, parentAlert.isCaptionAbove(), false, 0);
++                            }, resourcesProvider);
++                        } else {
++                            AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), selectedPhotos.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
++                                parentAlert.applyCaption();
++                                parentAlert.delegate.didPressedButton(4, true, true, 0, 0, 0, parentAlert.isCaptionAbove(), false, payStars);
++                            });
++                        }
++                    }).show();
+         } else if (id == spoiler) {
+             if (parentAlert.getPhotoPreviewLayout() != null) {
+                 parentAlert.getPhotoPreviewLayout().startMediaCrossfade();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+index 1dd2ffe..18318ec 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+@@ -8724,21 +8724,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+                         showVoiceChatTooltip(mute ? UndoView.ACTION_VOIP_SOUND_MUTED : UndoView.ACTION_VOIP_SOUND_UNMUTED);
+                     }
+                 }
+-            } else if (!mainFragmentsStack.isEmpty() && (!PhotoViewer.hasInstance() || !PhotoViewer.getInstance().isVisible()) && event.getRepeatCount() == 0) {
+-                BaseFragment fragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
+-                if (fragment instanceof ChatActivity && !BaseFragment.hasSheets(fragment)) {
+-                    if (((ChatActivity) fragment).maybePlayVisibleVideo()) {
+-                        return true;
+-                    }
+-                }
+-                if (AndroidUtilities.isTablet() && !rightFragmentsStack.isEmpty()) {
+-                    fragment = rightFragmentsStack.get(rightFragmentsStack.size() - 1);
+-                    if (fragment instanceof ChatActivity && !BaseFragment.hasSheets(fragment)) {
+-                        if (((ChatActivity) fragment).maybePlayVisibleVideo()) {
+-                            return true;
+-                        }
+-                    }
+-                }
+             }
+         }
+         try {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LocalJournal.java b/TMessagesProj/src/main/java/org/telegram/ui/LocalJournal.java
+index b98a48c..f7187a6 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LocalJournal.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LocalJournal.java
+@@ -14,10 +14,20 @@ final class LocalJournal {
+         String note="";
+     }
+     private final LinkedHashMap<Long,State> rows=new LinkedHashMap<>();
++    private final ArrayList<String> searches = new ArrayList<>();
++    void rememberSearch(String value) {
++        if (!enabled || value == null || value.length()>96 || value.trim().isEmpty()) return;
++        String query = value.trim();
++        searches.remove(query);
++        searches.add(0,query);
++        if (searches.size()>8) searches.remove(searches.size()-1);
++    }
++    void clearSearches() { searches.clear(); }
++    String[] searches() { return searches.toArray(new String[0]); }
+     private boolean enabled;
+     boolean enabled(){return enabled;}
+     void enable(){enabled=true;}
+-    void clear(){rows.clear(); enabled=false;}
++    void clear(){clearSearches(); rows.clear(); enabled=false;}
+     void forget(long id){rows.remove(id);}
+     boolean marked(long id){State s=rows.get(id);return s!=null && s.star;}
+     String note(long id){State s=rows.get(id);return s==null?"":s.note;}
+@@ -48,7 +58,7 @@ final class LocalJournal {
+         s.versions.add(text);
+         touch(id,s);
+     }
+-    static final int ALL=0, MARKS=1, DELETED=2, EDITED=3, ORIGINALS=4;
++    static final int ALL=0, MARKS=1, DELETED=2, EDITED=3, ORIGINALS=4, SEARCH=5;
+     List<Long> entries(boolean onlyMarked){
+         return find(onlyMarked?MARKS:ALL,"");
+     }
+@@ -58,21 +68,15 @@ final class LocalJournal {
+     }
+     List<Long> find(int filter,String query){
+         List<Long> ids=new ArrayList<>();
+-        if(!enabled || filter<ALL || filter>ORIGINALS)return ids;
++        if(!enabled || filter<ALL || filter>SEARCH)return ids;
+         String term=query==null?"":query.trim().toLowerCase(java.util.Locale.ROOT);
+         for(Long id:rows.keySet()){
+             State s=rows.get(id);
+             boolean marked=s.star || !s.note.isEmpty(), edited=s.versions.size()>1;
+-            if(!marked && !s.deleted && !edited)continue;
++            if(!marked && !s.deleted && !edited && !(filter==SEARCH && !term.isEmpty()) && !term.contains("is:risk"))continue;
+             if(filter==MARKS && !marked || filter==DELETED && !s.deleted ||
+                filter==EDITED && !edited || filter==ORIGINALS && !canJump(id))continue;
+-            if(!term.isEmpty() && !s.note.toLowerCase(java.util.Locale.ROOT).contains(term)){
+-                boolean hit=false;
+-                for(String v:s.versions){
+-                    if(v.toLowerCase(java.util.Locale.ROOT).contains(term)){hit=true;break;}
+-                }
+-                if(!hit)continue;
+-            }
++            if(!AriSearch.matches(id, marked, s.note, s.versions, term))continue;
+             ids.add(id);
+         }
+         Collections.reverse(ids);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+index 1e4ad20..e14078a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+@@ -21279,7 +21279,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+     private void didChangedCompressionLevel(boolean request) {
+         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+         SharedPreferences.Editor editor = preferences.edit();
+-        editor.putInt(String.format("compress_video_%d", compressionsCount), selectedCompression);
++        editor.putInt(ariQualityKey(), selectedCompression);
+         editor.commit();
+         updateWidthHeightBitrateForCompression();
+         updateVideoInfo();
+@@ -21446,41 +21446,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+         containerView.invalidate();
+     }
+ 
++    private volatile int[] ariLevels = new int[0];
++
+     private Size calculateResultVideoSize() {
+-        if (compressionsCount == 1) {
+-            return new Size(originalWidth, originalHeight);
+-        }
+-        float maxSize;
+-        int resultWidth;
+-        int resultHeight;
+-        switch (selectedCompression) {
+-            case 0:
+-                maxSize = 480.0f;
+-                break;
+-            case 1:
+-                maxSize = 854.0f;
+-                break;
+-            case 2:
+-                maxSize = 1280.0f;
+-                break;
+-            case 3:
+-            default:
+-                maxSize = 1920.0f;
+-                break;
+-        }
+-        float scale = originalWidth > originalHeight ? maxSize / originalWidth : maxSize / originalHeight;
+-        if (selectedCompression == compressionsCount - 1 && scale >= 1f) {
+-            resultWidth = originalWidth;
+-            resultHeight = originalHeight;
+-        } else {
+-            resultWidth = Math.round(originalWidth * scale / 2) * 2;
+-            resultHeight = Math.round(originalHeight * scale / 2) * 2;
+-        }
+-        if (resultWidth % 4 != 0 || resultHeight % 4 != 0) {
+-            resultWidth -= resultWidth % 4;
+-            resultWidth -= resultHeight % 4;
+-        }
+-        return new Size(resultWidth, resultHeight);
++        int[] levels = ariLevels;
++        if (levels.length == 0) return new Size(originalWidth, originalHeight);
++        int index = Math.max(0, Math.min(selectedCompression, levels.length - 1));
++        int[] result = AriQuality.dimensions(originalWidth, originalHeight, levels[index]);
++        return new Size(result[0], result[1]);
+     }
+ 
+     private void prepareRealEncoderBitrate() {
+@@ -21732,7 +21705,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+         });
+     }
+ 
++    private String ariQualityKey() {
++        return "ari_video_v1_" + currentAccount + (ApplicationLoader.isConnectedToWiFi() ? "_wifi_" : "_cell_")
++                + java.util.Arrays.toString(ariLevels);
++    }
++
+     private int selectCompression() {
++        int saved = MessagesController.getGlobalMainSettings().getInt(ariQualityKey(), -1);
++        if (saved >= 0 && saved < compressionsCount) return saved;
+         //1GB
+         if (originalSize > 1024L * 1024L * 1000L) {
+             return compressionsCount - 1;
+@@ -21747,20 +21727,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             }
+             compressionsCount++;
+         }
+-        return Math.min(maxCompression, Math.round(DownloadController.getInstance(currentAccount).getMaxVideoBitrate() / (100f / compressionsCount)) - 1);
++        return Math.max(0, Math.min(Math.min(this.compressionsCount - 1, maxCompression),
++                Math.round(DownloadController.getInstance(currentAccount).getMaxVideoBitrate() / (100f / compressionsCount)) - 1));
+     }
+ 
+-    private void updateCompressionsCount(int h, int w) {
+-        int maxSize = Math.max(h, w);
+-        if (maxSize > 1280) {
+-            compressionsCount = 4;
+-        } else if (maxSize > 854) {
+-            compressionsCount = 3;
+-        } else if (maxSize > 640) {
+-            compressionsCount = 2;
+-        } else {
+-            compressionsCount = 1;
+-        }
++    private void updateCompressionsCount(int width, int height) {
++        ariLevels = AriQuality.levels(width, height, AriMedia::supportsAvc);
++        compressionsCount = ariLevels.length;
+     }
+ 
+     private void updateAccessibilityOverlayVisibility() {
+@@ -23883,10 +23856,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+ 
+         @Override
+         public boolean dispatchKeyEvent(KeyEvent event) {
+-            int keyCode = event.getKeyCode();
+-            if (!muteVideo && sendPhotoType != SELECT_TYPE_AVATAR && isCurrentVideo && videoPlayer != null && event.getRepeatCount() == 0 && event.getAction() == KeyEvent.ACTION_DOWN && (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP || event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+-                videoPlayer.setVolume(1.0f);
+-            }
+             return super.dispatchKeyEvent(event);
+         }
+ 
+diff --git a/TMessagesProj/src/main/res/values-ru/arigram.xml b/TMessagesProj/src/main/res/values-ru/arigram.xml
+index ecdbb7c..2c9e1da 100644
+--- a/TMessagesProj/src/main/res/values-ru/arigram.xml
++++ b/TMessagesProj/src/main/res/values-ru/arigram.xml
+@@ -160,4 +160,28 @@
+     <string name="ari_local_confirm">Очистить локальные записи, закладки и заметки в этом чате?</string>
+     <string name="ari_local_unavailable">Среди загруженных сообщений нет доступных оригиналов с пометками.</string>
+     <string name="ari_local_no_matches">В журнале нет совпадений.</string>
++    <string name="ari_media">AriMedia · автовоспроизведение</string>
++    <string name="ari_media_direct">Личные сообщения</string>
++    <string name="ari_media_group">Группы</string>
++    <string name="ari_media_channel">Каналы</string>
++    <string name="ari_media_pause">Пауза при выходе из чата</string>
++    <string name="ari_original">Отправка без правок файлом. Получатель может увидеть исходное разрешение, звук и метаданные. Действуют лимиты Telegram.</string>
++    <string name="ari_edited">Для оригинала выберите исходник в разделе «Файлы». В выборе могут быть правки.</string>
++    <string name="ari_threat">Возможная угроза, шантаж или разглашение личных данных. Не платите и не отправляйте коды. Фиксируйте только законные текстовые доказательства. Пожалуйтесь на сообщение, заблокируйте отправителя и проверьте устройства. При непосредственной опасности обратитесь в экстренные службы.</string>
++    <string name="ari_search_hint">is:link note:работа @имя</string>
++    <string name="ari_search_help">Локальный журнал, отметки, правки и удаления. Совмещайте слова, id:42, note:слово, is:marked и is:link. Для угроз в просмотренном тексте используйте is:risk. Запросы остаются в текущем журнале до его очистки.</string>
++    <string name="ari_vault">AriVault · защищённый текст</string>
++    <string name="ari_vault_new">Личная заметка</string>
++    <string name="ari_vault_open">Открыть файл</string>
++    <string name="ari_vault_save">Сохранить с шифрованием</string>
++    <string name="ari_vault_pass">Пароль, от 12 до 128 символов</string>
++    <string name="ari_vault_info">Сохраняйте только законный текст. Шифрование выполняется на устройстве. Выберите доверенную папку. Пароль храните отдельно, восстановить его нельзя.</string>
++    <string name="ari_vault_error">Нужен Android 8 или новее. Проверьте файл, папку и пароль.</string>
++    <string name="ari_palette">AriThemes · своя палитра</string>
++    <string name="ari_accent">Акцент</string>
++    <string name="ari_surface">Фон</string>
++    <string name="ari_bubble">Исходящее сообщение</string>
++    <string name="ari_import">Импорт .aritheme</string>
++    <string name="ari_queries">История запросов</string>
++    <string name="ari_clear_queries">Очистить запросы</string>
+ </resources>
+diff --git a/TMessagesProj/src/main/res/values/arigram.xml b/TMessagesProj/src/main/res/values/arigram.xml
+index 39db9bc..62d48d1 100644
+--- a/TMessagesProj/src/main/res/values/arigram.xml
++++ b/TMessagesProj/src/main/res/values/arigram.xml
+@@ -160,4 +160,28 @@
+     <string name="ari_local_confirm">Clear local history, bookmarks and notes in this chat?</string>
+     <string name="ari_local_unavailable">No marked original messages are available in the loaded chat.</string>
+     <string name="ari_local_no_matches">No matches in local history.</string>
++    <string name="ari_media">AriMedia · autoplay</string>
++    <string name="ari_media_direct">Direct messages</string>
++    <string name="ari_media_group">Groups</string>
++    <string name="ari_media_channel">Channels</string>
++    <string name="ari_media_pause">Pause video when leaving chat</string>
++    <string name="ari_original">Unedited media as files. Original resolution, audio and metadata can be visible to the recipient. Telegram file limits apply.</string>
++    <string name="ari_edited">For an untouched original, choose the source file under Files. This selection may contain edits.</string>
++    <string name="ari_threat">Possible threat, blackmail or disclosure of personal data. Do not pay or send codes. Keep only lawful text evidence. Report the message, block the sender and review your devices. For immediate danger contact local emergency services.</string>
++    <string name="ari_search_hint">is:link note:work @name</string>
++    <string name="ari_search_help">Local journal, marks, edits and removals. Combine words, id:42, note:word, is:marked or is:link. Use is:risk for threats in observed text. Searches stay in this journal until cleared.</string>
++    <string name="ari_vault">AriVault · encrypted text</string>
++    <string name="ari_vault_new">Personal note</string>
++    <string name="ari_vault_open">Open file</string>
++    <string name="ari_vault_save">Save encrypted file</string>
++    <string name="ari_vault_pass">Passphrase, 12–128 characters</string>
++    <string name="ari_vault_info">Save only lawful text. The file is encrypted on this device. Choose a trusted folder and keep the passphrase separately. No recovery.</string>
++    <string name="ari_vault_error">Requires Android 8 or later. Check your file, folder and passphrase.</string>
++    <string name="ari_palette">AriThemes · custom palette</string>
++    <string name="ari_accent">Accent</string>
++    <string name="ari_surface">Background</string>
++    <string name="ari_bubble">Outgoing message</string>
++    <string name="ari_import">Import .aritheme</string>
++    <string name="ari_queries">Recent queries</string>
++    <string name="ari_clear_queries">Clear recent queries</string>
+ </resources>

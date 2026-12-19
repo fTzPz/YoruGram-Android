@@ -43,7 +43,7 @@ import java.nio.charset.StandardCharsets;
 /** Original AriGram-style standalone UI. Launcher intents never import or start a tunnel. */
 public final class MainActivity extends Activity {
     private static final int FILE_SUBSCRIPTION = 100, FILE_WIREGUARD = 101, VPN_PERMISSION = 102;
-    private static final int VIOLET = 0xff8758f4;
+    private int VIOLET = 0xff8758f4;
     private int INK = 0xff251d38, MUTED = 0xff716a80, PALE = 0xfff4f2fa, SURFACE = Color.WHITE, ROW = 0xfffaf9fc, SELECTED = 0xfff1eaff, BUTTON = 0xfff2edf9;
     private VpnRuntime runtime;
     private NativeCloudState cloud;
@@ -164,7 +164,9 @@ public final class MainActivity extends Activity {
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private void applyCloudTheme() {
-        String theme = cloud.theme();
+        android.content.SharedPreferences appearance = getSharedPreferences("appearance", 0);
+        String theme = appearance.getString("theme", cloud.theme());
+        VIOLET = appearance.getInt("accent", 0xff8758f4);
         boolean dark = theme.equals("dark") || theme.equals("amoled") || (theme.equals("system")
                 && (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES);
@@ -612,6 +614,8 @@ public final class MainActivity extends Activity {
 
         if (runtime.smart != null) renderSmartConnect();
         renderRouting();
+        button(content, "REALITY · Split DNS и MTU", this::editNetwork, !locked(), false);
+        button(content, "Тема устройства и цвет кнопок", this::editAppearance, true, false);
         if (runtime.auto != null) renderAutoConnect();
         renderAccount();
         button(content, "AriGram Cloud · тема и избранное", this::openCloud, true, false);
@@ -639,6 +643,55 @@ public final class MainActivity extends Activity {
             TextView report = text(content, runtime.shieldReport, 12, MUTED, false);
             report.setTextIsSelectable(true);
         }
+    }
+
+    private void editAppearance() {
+        String[] keys = {"", "system", "light", "dark", "amoled"};
+        String[] themes = {"Из профиля", "Системная", "День", "Ночь", "AMOLED"};
+        int[] colors = {0xff7546dc, 0xff006e75, 0xffab365b, 0xff315db9};
+        new AlertDialog.Builder(this).setTitle("Оформление на устройстве").setItems(themes, (dialog, i) ->
+                new AlertDialog.Builder(this).setTitle("Акцент").setItems(
+                        new String[]{"Ирис", "Лагуна", "Гранат", "Кобальт"}, (picker, n) -> {
+                            getSharedPreferences("appearance", 0).edit().putString("theme", i == 0 ? null : keys[i])
+                                    .putInt("accent", colors[n]).apply();
+                            render();
+                        }).show()).show();
+    }
+
+    private void editNetwork() {
+        android.content.SharedPreferences prefs = getSharedPreferences("tunnel", 0);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(6), dp(20), dp(6));
+        TextView info = new TextView(this);
+        info.setText("MTU от 1280 до 1500. Для Split DNS укажите частный IPv4 сервера DNS, доступного через ваш узел VPN, и зоны через запятую (.lan, .internal, .home.arpa). Остальные запросы идут через DoH. Для отключения очистите оба поля DNS.");
+        form.addView(info);
+        EditText mtu = new EditText(this), ip = new EditText(this), zones = new EditText(this);
+        for (EditText field : new EditText[]{mtu, ip, zones}) {
+            field.setSingleLine(true);
+            field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            if (Build.VERSION.SDK_INT >= 26) field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            form.addView(field);
+        }
+        mtu.setInputType(InputType.TYPE_CLASS_NUMBER);
+        mtu.setHint("MTU");
+        mtu.setText(String.valueOf(prefs.getInt("mtu", TunnelOptions.DEFAULT_MTU)));
+        ip.setHint("DNS · 10.1.0.53"); ip.setText(prefs.getString("resolver", ""));
+        zones.setHint("office.internal, lab.home.arpa"); zones.setText(prefs.getString("zones", ""));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("REALITY · Сеть").setView(form)
+                .setNegativeButton("Отмена", null).setPositiveButton("Применить", null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (locked()) { dialog.dismiss(); return; }
+            try {
+                TunnelOptions policy = TunnelOptions.parse(Integer.parseInt(mtu.getText().toString()),
+                        ip.getText().toString().trim(), zones.getText().toString().trim());
+                prefs.edit().putInt("mtu", policy.mtu).putString("resolver", policy.resolver)
+                        .putString("zones", String.join(",", policy.zones)).apply();
+                dialog.dismiss();
+            } catch (NumberFormatException | VpnInputException e) {
+                Toast.makeText(this, "Проверьте MTU, адрес DNS и список зон", Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void renderRouting() {

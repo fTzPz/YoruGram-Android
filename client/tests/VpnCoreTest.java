@@ -145,6 +145,20 @@ public final class VpnCoreTest {
         check(tun.getAsJsonObject("env").get("xray.tun.fd").getAsString().equals("5"), "TUN FD inside config");
         check(!tun.toString().contains("allowInsecure") && !tun.toString().contains("autoOutboundsInterface"), "no insecure TLS or Android auto interface");
 
+        TunnelOptions local = TunnelOptions.parse(1280, "10.1.0.53", "Office.internal, lab.home.arpa");
+        JsonObject split = JsonParser.parseString(VpnXrayConfig.protectedTun(subscription, "test-node", 5, 2, local)).getAsJsonObject();
+        JsonObject dns = split.getAsJsonObject("dns");
+        check(dns.get("disableFallbackIfMatch").getAsBoolean(), "no public DNS fallback on a zone match");
+        JsonObject resolver = dns.getAsJsonArray("servers").get(1).getAsJsonObject();
+        check(resolver.get("skipFallback").getAsBoolean(), "no general queries to private resolver");
+        check(resolver.getAsJsonArray("domains").get(0).getAsString().equals("domain:office.internal"), "bounded suffix match");
+        check(split.getAsJsonArray("inbounds").get(0).getAsJsonObject().getAsJsonObject("settings").get("mtu").getAsInt() == 1280, "minimum IPv6 MTU");
+        for (String host : new String[]{"", "example.com", "127.0.0.1", "10.73.0.2", "8.8.8.8", "10.0.0.300", "010.0.0.1", "172.32.0.1"})
+            reject("resolver", () -> TunnelOptions.parse(1380, host, "office.internal"));
+        for (String zones : new String[]{"", "com", "example.org", "office.lan,", "*.lan", "a.lan,A.lan", "x..lan", "regexp:.*.lan"})
+            reject("zone", () -> TunnelOptions.parse(1380, "192.168.1.1", zones));
+        reject("small MTU", () -> TunnelOptions.parse(1279, "", ""));
+        reject("large MTU", () -> TunnelOptions.parse(1501, "", ""));
         String url = "https://account.example.com/v1/vpn/sub/" + "a".repeat(43);
         VpnSubscriptionSource source = VpnSubscriptionSource.parse(url + "?format=vless");
         check(VpnSubscriptionSource.parse(url + "?format=plain").addressForEncryptedStorage().equals(url + "?format=arigram"), "plain link normalizes to managed JSON");
@@ -221,6 +235,9 @@ public final class VpnCoreTest {
         if (args.length == 1) {
             Path output = Path.of(args[0]);
             Files.writeString(output.resolve("socks.json"), socks.toString(), StandardCharsets.UTF_8);
+            // Exercise the real DNS + routing parser with a Linux-compatible inbound.
+            split.add("inbounds", socks.getAsJsonArray("inbounds"));
+            Files.writeString(output.resolve("split.json"), split.toString(), StandardCharsets.UTF_8);
             Files.writeString(output.resolve("tun.json"), tun.toString(), StandardCharsets.UTF_8);
         }
         System.out.println("AriVPN core: " + checks + " meaningful checks passed (parser, source policy, expiry, atomic updates, protected config, lifecycle deadlines).");

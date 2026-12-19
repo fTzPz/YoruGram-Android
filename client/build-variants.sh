@@ -38,12 +38,12 @@ cert=$("${JAVA_HOME:+$JAVA_HOME/bin/}keytool" -exportcert -keystore "${ARIVPN_DE
     -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
 for pair in 'universal Universal' 'arm64-v8a ARM64' 'armeabi-v7a ARMv7'; do
     read -r abi label <<< "$pair"
-    name="AriVPN-0.2.3-$label-Lab-Debug"
+    name="AriVPN-0.2.4-$label-Lab-Debug"
     ARIVPN_ABI="$abi" bash gradlew "${opts[@]}" :app:assembleDebug
     cp app/build/outputs/apk/debug/app-debug.apk "$stage/$name.apk"
     python3 tests/verify-apk.py "$stage/$name.apk" --build-tools "$sdk/build-tools/36.0.0" \
         --expected-certificate "$cert" --source-sha256 "$source_sha" --abi "$abi" \
-        --package app.arigram.vpn.lab023 --version 0.2.3-debug --version-code 13 > "$stage/$name.json"
+        --package app.arigram.vpn.lab024 --version 0.2.4-debug --version-code 14 > "$stage/$name.json"
 done
 cache=${ARIVPN_MAVEN_LOCAL:-${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1}
 gson=$(find "$cache" -type f -name gson-2.11.0.jar -print -quit)

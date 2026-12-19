@@ -64,7 +64,7 @@ if hashlib.sha256(binary.read_bytes()).hexdigest()!=expected:
 version=subprocess.run([str(binary),'version'],capture_output=True,text=True,timeout=5,check=True)
 if not version.stdout.startswith('Xray 26.11.9 '):
     raise SystemExit('Pinned Xray version mismatch')
-for name in ['socks.json']:
+for name in ['socks.json', 'split.json']:
     result=subprocess.run([str(binary),'run','-test','-config',str(Path(sys.argv[2])/name)],capture_output=True,timeout=10)
     if result.returncode: raise SystemExit('Generated '+name+' rejected by pinned Xray (details redacted)')
     print('Pinned Xray 26.11.9 config validation passed: '+name+' (no Android runtime/datapath claim)')
