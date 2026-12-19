@@ -919,43 +919,6 @@ index 0000000000000000000000000000000000000000..f85e365de02a257e41b27305e7427742
 +LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 +OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 +SOFTWARE.
-diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java b/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-index ca821813f7de19064ee4510e61ed438d1566b5b4..c1326b0f4be896ccac5f0abd8f4a939bc3daafda 100644
---- a/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-+++ b/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
-@@ -22,18 +22,18 @@ public class BuildVars {
-     public static boolean LOGS_ENABLED = BuildConfig.DEBUG_VERSION;
-     public static boolean DEBUG_PRIVATE_VERSION = BuildConfig.DEBUG_PRIVATE_VERSION;
-     public static boolean USE_CLOUD_STRINGS = true;
--    public static boolean CHECK_UPDATES = true;
-+    public static boolean CHECK_UPDATES = false;
-     public static boolean NO_SCOPED_STORAGE = Build.VERSION.SDK_INT <= 29;
-     public static String BUILD_VERSION_STRING = BuildConfig.BUILD_VERSION_STRING;
- 
--    public static int APP_ID = 4;
--    public static String APP_HASH = "014b35b6184100b085b0d0572f9b5103";
-+    public static int APP_ID = BuildConfig.ARIGRAM_API_ID;
-+    public static String APP_HASH = BuildConfig.ARIGRAM_API_HASH;
- 
-     // SafetyNet key for Google Identity SDK, set it to empty to disable
--    public static String SAFETYNET_KEY = "AIzaSyDqt8P-7F7CPCseMkOiVRgb1LY8RN1bvH8";
-+    public static String SAFETYNET_KEY = "";
-     public static String PLAYSTORE_APP_URL = "https://play.google.com/store/apps/details?id=org.telegram.messenger";
-     public static String HUAWEI_STORE_URL = "https://appgallery.huawei.com/app/C101184875";
--    public static String GOOGLE_AUTH_CLIENT_ID = "760348033671-81kmi3pi84p11ub8hp9a1funsv0rn2p9.apps.googleusercontent.com";
-+    public static String GOOGLE_AUTH_CLIENT_ID = "";
- 
-     public static String HUAWEI_APP_ID = "101184875";
- 
-@@ -41,7 +41,7 @@ public class BuildVars {
-     public static boolean IS_BILLING_UNAVAILABLE = false;
- 
-     // works only on official app ids, disable on your forks
--    public static boolean SUPPORTS_PASSKEYS = true;
-+    public static boolean SUPPORTS_PASSKEYS = false;
-     // the second main tab: News, or Contacts as before them
- 
-     public static boolean SUPPORTS_FPNV = true;
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
 index d63cdf50c186e9f0eb29f1579b87118f54047d5c..1151c84dfba19081b9bd507133b473e685526458 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java

@@ -16,6 +16,8 @@ git -C "$destination" -c core.autocrlf=false checkout --quiet --detach FETCH_HEA
 test "$(git -C "$destination" rev-parse HEAD)" = "${upstream[1]}"
 git -C "$destination" apply --check "$root/patches/arigram.patch"
 git -C "$destination" apply "$root/patches/arigram.patch"
+# Replace the pinned upstream credentials file without embedding its old constants in a patch.
+cp "$root/patches/BuildVars.java.in" "$destination/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java"
 git -C "$destination" apply --check "$root/patches/account-tools.patch"
 git -C "$destination" apply "$root/patches/account-tools.patch"
 git -C "$destination" apply --check "$root/patches/pilot.patch"
