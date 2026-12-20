@@ -1,0 +1,41 @@
+name: AriVPN Android universal lab candidate
+on:
+  push:
+    branches:
+      - work/beta-build-readiness-20261221
+    paths:
+      - '.github/workflows/arivpn-universal-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arivpn-universal-lab
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/work/beta-build-readiness-20261221'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK components
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Build and verify universal APK
+        run: bash client/build-universal.sh
+      - name: Upload verified lab candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: AriVPN-Android-universal-lab
+          path: |
+            artifacts/arivpn-android-*/*.apk
+            artifacts/arivpn-android-*/manifest.json
+            artifacts/arivpn-android-*/SHA256SUMS
+            artifacts/arivpn-android-*/AriVPN-Android-source.zip
+          if-no-files-found: error
+          retention-days: 1
