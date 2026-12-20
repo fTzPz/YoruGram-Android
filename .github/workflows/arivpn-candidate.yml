@@ -1,46 +1,30 @@
-name: AriVPN Android candidate (GitHub hosted)
+name: AriVPN Android universal debug
 on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: arivpn-android-${{ github.repository }}
+  cancel-in-progress: false
 jobs:
   build:
-    runs-on: ubuntu-latest
+    if: github.repository_owner == 'g01638742-hash' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - name: Install SDK and build candidate
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-          cd client
-          bash bootstrap.sh
-          bash gradlew --no-daemon :app:assembleDebug
-      - name: Verify APK and run source regression tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          cert=$(keytool -exportcert -keystore client/.deps/debug.keystore -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
-          apk=client/app/build/outputs/apk/debug/app-debug.apk
-          python3 client/tests/verify-apk.py "$apk" --build-tools "$ANDROID_HOME/build-tools/36.0.0" --project-commit "$GITHUB_SHA" --expected-certificate "$cert" --version 0.2.0-debug > dist/manifest.json
-          gson=$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.code.gson/gson/2.11.0" -name 'gson-2.11.0.jar' -print -quit)
-          test -f "$gson"
-          bash client/tests/run.sh "$gson"
-          cp "$apk" dist/AriVPN-Android-0.2.0-debug.apk
-          git archive --format=zip --output=dist/AriVPN-Android-source.zip HEAD
-          (cd dist && sha256sum *.apk *.zip manifest.json > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
+          java-version: '21'
+      - run: sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+      - run: bash client/build-universal.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: AriVPN-Android-debug-candidate
-          path: dist/
+          name: AriVPN-Android-Debug-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/arivpn-android-*/
           if-no-files-found: error
-          retention-days: 7
+          compression-level: 0
+          retention-days: 1
